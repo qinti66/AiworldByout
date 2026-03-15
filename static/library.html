@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>书库 - 创造小说家</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 text-gray-800 font-sans h-screen flex flex-col">
+
+    <header class="bg-gray-900 text-white shadow-lg py-4 px-6 flex justify-between items-center z-20">
+        <div class="flex items-center gap-6">
+            <h1 class="text-xl font-bold tracking-wider text-indigo-400">⚡️ 创造小说家</h1>
+            <nav class="flex gap-4">
+                <a href="/" class="text-gray-400 hover:text-white transition pb-1">⚙️ 生产车间</a>
+                <a href="/library" class="text-white font-bold border-b-2 border-indigo-500 pb-1">📚 书库</a>
+                <a href="/settings" class="text-gray-400 hover:text-white transition pb-1">🎛️ AI 配置</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="flex-1 p-8 overflow-y-auto w-full max-w-[1400px] mx-auto">
+        <div class="flex justify-between items-center mb-8">
+            <h2 class="text-3xl font-bold text-gray-800">落盘书库</h2>
+            <button onclick="fetchLibrary()" class="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded shadow-sm hover:bg-gray-50 transition">🔄 刷新列表</button>
+        </div>
+
+        <div id="grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            <p class="text-gray-500 col-span-full">正在加载书库数据...</p>
+        </div>
+    </main>
+
+    <script>
+        async function fetchLibrary() {
+            const grid = document.getElementById('grid');
+            grid.innerHTML = '<p class="text-gray-500 col-span-full">正在加载书库数据...</p>';
+            try {
+                const res = await fetch('/api/library/list');
+                const data = await res.json();
+                if(data.status === 'success') {
+                    grid.innerHTML = '';
+                    if(data.files.length === 0) {
+                        grid.innerHTML = '<p class="text-gray-500 col-span-full text-center py-10">书库空空如也，快去生产车间下达任务吧！</p>';
+                        return;
+                    }
+                    data.files.forEach(file => {
+                        const date = new Date(file.timestamp * 1000).toLocaleString();
+                        const modeLabel = file.filename.includes('Auto') ? 
+                            '<span class="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded border border-blue-200">🤖 自动托管</span>' : 
+                            '<span class="bg-purple-100 text-purple-800 text-xs px-2 py-1 rounded border border-purple-200">✍️ 专家精修</span>';
+
+                        const card = `
+                            <div class="bg-white rounded-xl shadow border border-gray-200 p-5 flex flex-col hover:shadow-lg transition">
+                                <div class="flex justify-between items-start mb-3">
+                                    ${modeLabel}
+                                    <span class="text-xs text-gray-400">${file.size_kb} KB</span>
+                                </div>
+                                <h3 class="text-lg font-bold text-gray-800 mb-2 line-clamp-2" title="${file.theme}">${file.theme}</h3>
+                                <p class="text-xs text-gray-500 mb-6">生成时间: ${date}</p>
+                                <div class="mt-auto flex gap-2">
+                                    <button onclick="window.open('/viewer?file=${file.filename}', '_blank')" class="flex-1 bg-indigo-50 text-indigo-700 font-bold py-2 rounded border border-indigo-200 hover:bg-indigo-100 transition">📖 阅读原稿</button>
+                                </div>
+                            </div>
+                        `;
+                        grid.innerHTML += card;
+                    });
+                }
+            } catch (e) {
+                grid.innerHTML = '<p class="text-red-500 col-span-full">加载失败，请检查网络或后端服务。</p>';
+            }
+        }
+        window.onload = fetchLibrary;
+    </script>
+</body>
+</html>

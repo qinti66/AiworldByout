@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>阅读器 - 创造小说家</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .novel-text { font-family: 'Georgia', serif; font-size: 1.15rem; line-height: 1.8; color: #333; white-space: pre-wrap; }
+    </style>
+</head>
+<body class="bg-gray-50 font-sans">
+
+    <div class="fixed top-0 left-0 w-full bg-white/80 backdrop-blur border-b border-gray-200 p-4 z-50 flex justify-between items-center shadow-sm">
+        <button onclick="window.close()" class="text-gray-600 hover:text-indigo-600 font-bold flex items-center gap-2 transition">
+            ⬅️ 返回书库
+        </button>
+        <span id="fileNameDisplay" class="text-sm text-gray-400 font-mono">加载中...</span>
+    </div>
+
+    <main class="max-w-3xl mx-auto pt-24 pb-20 px-6 sm:px-12 bg-white min-h-screen shadow-xl border-x border-gray-100">
+        <div id="contentArea" class="novel-text">
+            正在从服务器拉取定稿数据，请稍候...
+        </div>
+    </main>
+
+    <script>
+        async function loadContent() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const filename = urlParams.get('file');
+            if (!filename) { document.getElementById('contentArea').innerText = "无效的请求参数，找不到文件。"; return; }
+            document.getElementById('fileNameDisplay').innerText = filename;
+            try {
+                const res = await fetch(`/api/library/read/${filename}`);
+                const data = await res.json();
+                if (res.ok && data.status === 'success') { document.getElementById('contentArea').textContent = data.content; } 
+                else { document.getElementById('contentArea').innerText = "读取文件失败: " + data.detail; }
+            } catch (e) { document.getElementById('contentArea').innerText = "网络断开或服务器异常。"; }
+        }
+        window.onload = loadContent;
+    </script>
+</body>
+</html>
