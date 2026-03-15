@@ -10,8 +10,12 @@
 
     <header class="bg-gray-900 text-white shadow-lg py-4 px-6 flex justify-between items-center z-20">
         <div class="flex items-center gap-6">
-            <h1 class="text-xl font-bold tracking-wider text-indigo-400">⚡️ 创造小说家</h1>
-            <nav class="flex gap-4">
+            <div class="flex items-center gap-3">
+                <h1 class="text-xl font-bold tracking-wider text-indigo-400">⚡️ 创造小说家</h1>
+                <span class="text-xs bg-gray-800 border border-gray-600 text-gray-300 px-2 py-1 rounded shadow-inner" id="userBadge">获取中...</span>
+                <button onclick="logout()" class="text-xs bg-red-600/80 hover:bg-red-600 text-white px-2 py-1 rounded transition border border-red-700">登出</button>
+            </div>
+            <nav class="flex gap-4 ml-4">
                 <a href="/" class="text-gray-400 hover:text-white transition pb-1">⚙️ 生产车间</a>
                 <a href="/library" target="_blank" class="text-gray-400 hover:text-white transition pb-1">📚 书库 ↗</a>
                 <a href="/settings" class="text-white font-bold border-b-2 border-indigo-500 pb-1">🎛️ AI 配置</a>
@@ -21,8 +25,8 @@
 
     <main class="flex-1 overflow-y-auto p-8 max-w-5xl mx-auto w-full">
         <div class="mb-8">
-            <h2 class="text-3xl font-bold text-gray-800">算力主脑配置 (Gemini Core)</h2>
-            <p class="text-gray-500 mt-2">系统已切换至最高效的“单核驱动模式”。在此输入您的 Gemini 专属密钥以接管整条生产线。</p>
+            <h2 class="text-3xl font-bold text-gray-800">专属算力配置 (个人独立沙箱)</h2>
+            <p class="text-gray-500 mt-2">系统已切入多租户模式。您在此填写的 API Key 仅供您个人账号调用，消费数据在后台独立核算。</p>
         </div>
 
         <div class="space-y-6">
@@ -30,59 +34,75 @@
                 <div class="absolute top-0 left-0 w-2 h-full bg-orange-400"></div>
                 <div class="flex justify-between items-center mb-4">
                     <h3 class="text-xl font-bold text-gray-800 flex items-center gap-2">🟠 Gemini 顶级大模型 <span class="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded">全局调度 / 起草 / 润色 / 质检全能</span></h3>
-                    <button onclick="testConnection('gemini')" id="btnTest-gemini" class="text-sm font-bold text-indigo-600 border border-indigo-600 hover:bg-indigo-50 px-3 py-1 rounded transition">🔌 测试连接</button>
+                    <button onclick="testConnection()" id="btnTest" class="text-sm font-bold text-indigo-600 border border-indigo-600 hover:bg-indigo-50 px-3 py-1 rounded transition">🔌 测试连接</button>
                 </div>
                 <div class="space-y-4">
                     <div>
-                        <label class="block text-sm font-bold text-gray-700 mb-1">API Key</label>
+                        <label class="block text-sm font-bold text-gray-700 mb-1">您的专属 API Key</label>
                         <input type="password" id="key-gemini" class="w-full p-2 border rounded focus:ring-2 focus:ring-orange-400 font-mono text-sm" placeholder="AIzaSy...">
                     </div>
                     <div>
                         <label class="block text-sm font-bold text-gray-700 mb-1">全局系统人设 (System Prompt)</label>
                         <textarea id="role-gemini" class="w-full p-2 border rounded focus:ring-2 focus:ring-orange-400 text-sm h-24 resize-none"></textarea>
                     </div>
-                    <button onclick="saveConfig('gemini')" id="btnSave-gemini" class="bg-gray-800 text-white text-sm font-bold py-3 px-8 rounded hover:bg-gray-700 transition shadow-lg">💾 保存并应用至全流水线</button>
+                    <button onclick="saveConfig()" id="btnSave" class="bg-gray-800 text-white text-sm font-bold py-3 px-8 rounded hover:bg-gray-700 transition shadow-lg">💾 保存至个人独立空间</button>
                 </div>
             </div>
         </div>
     </main>
 
     <script>
+        // ===== 🛡️ JWT 核心鉴权拦截器 =====
+        const authToken = localStorage.getItem('novel_token');
+        const currentUser = localStorage.getItem('novel_user');
+        if (!authToken) { window.location.href = '/login'; }
+        
+        document.getElementById('userBadge').innerText = "工号: " + (currentUser || '未知');
+
+        function logout() {
+            localStorage.removeItem('novel_token');
+            localStorage.removeItem('novel_user');
+            window.location.href = '/login';
+        }
+
+        const authHeaders = {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + authToken
+        };
+        // ============================
+
         window.onload = async function() {
             try {
-                const res = await fetch('/api/config/load');
+                const res = await fetch('/api/config/load', { headers: authHeaders });
                 const data = await res.json();
-                if (data.status === 'success') {
-                    const conf = data.config.gemini;
-                    if (conf) {
-                        document.getElementById('key-gemini').value = conf.api_key;
-                        document.getElementById('role-gemini').value = conf.role;
-                    }
+                if (data.status === 'success' && data.config) {
+                    document.getElementById('key-gemini').value = data.config.api_key || "";
+                    document.getElementById('role-gemini').value = data.config.role || "";
                 }
             } catch (e) { alert("读取配置失败，请检查网络。"); }
         };
 
-        async function saveConfig(provider) {
-            const btn = document.getElementById(`btnSave-${provider}`);
-            const keyVal = document.getElementById(`key-${provider}`).value;
-            const roleVal = document.getElementById(`role-${provider}`).value;
+        async function saveConfig() {
+            const btn = document.getElementById('btnSave');
+            const keyVal = document.getElementById('key-gemini').value;
+            const roleVal = document.getElementById('role-gemini').value;
             
-            btn.innerHTML = "⏳ 写入中..."; btn.disabled = true;
+            btn.innerHTML = "⏳ 写入个人沙箱中..."; btn.disabled = true;
             try {
                 const res = await fetch('/api/config/save', {
-                    method: 'POST', headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ provider: provider, api_key: keyVal, role: roleVal })
+                    method: 'POST', headers: authHeaders,
+                    body: JSON.stringify({ api_key: keyVal, role: roleVal })
                 });
                 if(res.ok) {
                     btn.innerHTML = "✅ 保存成功";
-                    setTimeout(() => { btn.innerHTML = `💾 保存并应用至全流水线`; btn.disabled = false; }, 2000);
+                    setTimeout(() => { btn.innerHTML = `💾 保存至个人独立空间`; btn.disabled = false; }, 2000);
                 }
             } catch(e) { alert("保存异常"); btn.disabled = false; }
         }
 
-        async function testConnection(provider) {
-            const btn = document.getElementById(`btnTest-${provider}`);
-            let keyVal = document.getElementById(`key-${provider}`).value;
+        async function testConnection() {
+            const btn = document.getElementById('btnTest');
+            let keyVal = document.getElementById('key-gemini').value;
             
             if (!keyVal || keyVal.includes("********")) {
                 alert("请先填写真实的 API Key 并点击保存，再进行测试！"); return;
@@ -91,8 +111,8 @@
             btn.innerHTML = "⏳ 连接测活中..."; btn.disabled = true;
             try {
                 const res = await fetch('/api/config/test', {
-                    method: 'POST', headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ provider: provider, api_key: keyVal, role: "" }) 
+                    method: 'POST', headers: authHeaders,
+                    body: JSON.stringify({ api_key: keyVal, role: "" }) 
                 });
                 const data = await res.json();
                 if (data.status === 'success') {

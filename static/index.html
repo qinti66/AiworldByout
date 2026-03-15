@@ -18,8 +18,12 @@
 
     <header class="bg-gray-900 text-white shadow-lg py-4 px-6 flex justify-between items-center z-20 relative">
         <div class="flex items-center gap-6">
-            <h1 class="text-xl font-bold tracking-wider text-indigo-400">⚡️ 创造小说家</h1>
-            <nav class="flex gap-4">
+            <div class="flex items-center gap-3">
+                <h1 class="text-xl font-bold tracking-wider text-indigo-400">⚡️ 创造小说家</h1>
+                <span class="text-xs bg-gray-800 border border-gray-600 text-gray-300 px-2 py-1 rounded shadow-inner" id="userBadge">获取中...</span>
+                <button onclick="logout()" class="text-xs bg-red-600/80 hover:bg-red-600 text-white px-2 py-1 rounded transition border border-red-700">登出</button>
+            </div>
+            <nav class="flex gap-4 ml-4">
                 <a href="/" class="text-white font-bold border-b-2 border-indigo-500 pb-1">⚙️ 生产车间</a>
                 <a href="/library" target="_blank" class="text-gray-400 hover:text-white transition pb-1">📚 书库 ↗</a>
                 <a href="/settings" class="text-gray-400 hover:text-white transition pb-1">🎛️ AI 配置</a>
@@ -78,7 +82,7 @@
 
             <div id="panelStep" class="p-4 flex-1 overflow-y-auto hidden flex-col gap-4 bg-gray-50 relative">
                 <div class="flex items-center gap-3 bg-white p-3 border rounded shadow-sm">
-                    <span class="text-sm font-bold text-gray-700">📂 项目存档:</span>
+                    <span class="text-sm font-bold text-gray-700">📂 个人沙箱存档:</span>
                     <select id="workspaceSelector" onchange="loadWorkspace(this.value)" class="flex-1 p-1 text-sm border rounded bg-gray-50">
                         <option value="">➕ 新建空白项目...</option>
                     </select>
@@ -154,31 +158,41 @@
     </main>
 
     <script>
+        // ===== 🛡️ JWT 核心鉴权拦截器 =====
+        const authToken = localStorage.getItem('novel_token');
+        const currentUser = localStorage.getItem('novel_user');
+        if (!authToken) { window.location.href = '/login'; }
+        
+        document.getElementById('userBadge').innerText = "工号: " + (currentUser || '未知');
+
+        function logout() {
+            localStorage.removeItem('novel_token');
+            localStorage.removeItem('novel_user');
+            window.location.href = '/login';
+        }
+
+        const authHeaders = {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + authToken
+        };
+        // ============================
+
         let isLogVisible = true;
         let saveTimeout = null;
 
-        // 🌟 新增：沉浸式放大交互逻辑
         function openFullscreenEdit() {
             const mainContent = document.getElementById('stepChapterContent').value;
             const zenBox = document.getElementById('zenChapterContent');
             const editorModal = document.getElementById('fullscreenEditor');
-            
-            zenBox.value = mainContent;
-            editorModal.classList.remove('hidden');
-            editorModal.classList.add('flex');
-            zenBox.focus();
+            zenBox.value = mainContent; editorModal.classList.remove('hidden'); editorModal.classList.add('flex'); zenBox.focus();
         }
 
         function closeFullscreenEdit() {
             const zenContent = document.getElementById('zenChapterContent').value;
             const mainBox = document.getElementById('stepChapterContent');
             const editorModal = document.getElementById('fullscreenEditor');
-            
-            mainBox.value = zenContent; // 同步数据回原框
-            editorModal.classList.add('hidden');
-            editorModal.classList.remove('flex');
-            
-            triggerAutoSave(); // 主动触发一次云端保存
+            mainBox.value = zenContent; editorModal.classList.add('hidden'); editorModal.classList.remove('flex');
+            triggerAutoSave(); 
         }
 
         function toggleLogPanel() {
@@ -239,7 +253,7 @@
                     filename: document.getElementById('stepFilename').value
                 };
                 try {
-                    await fetch('/api/workspace/autosave', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(reqData)});
+                    await fetch('/api/workspace/autosave', { method: 'POST', headers: authHeaders, body: JSON.stringify(reqData)});
                     statusLabel.innerText = "☁️ 云端已保存";
                     statusLabel.className = "text-green-400 transition-colors duration-300";
                 } catch(e) {
@@ -256,7 +270,7 @@
 
         async function fetchWorkspaces() {
             try {
-                const res = await fetch('/api/workspace/list');
+                const res = await fetch('/api/workspace/list', { headers: authHeaders });
                 const data = await res.json();
                 const selector = document.getElementById('workspaceSelector');
                 const currentVal = document.getElementById('workspaceId').value;
@@ -298,7 +312,7 @@
                 return;
             }
             try {
-                const res = await fetch(`/api/workspace/load/${ws_id}`);
+                const res = await fetch(`/api/workspace/load/${ws_id}`, { headers: authHeaders });
                 const data = await res.json();
                 if(res.ok) {
                     const d = data.data;
@@ -348,13 +362,13 @@
             if(!isLogVisible) toggleLogPanel();
             
             try {
-                const res = await fetch('/api/start_job', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({theme: document.getElementById('themeInput').value, mainline: document.getElementById('mainlineInput').value, chapter_count: parseInt(document.getElementById('chapterCount').value), word_count: parseInt(document.getElementById('wordCount').value), target_lang: document.getElementById('targetLang').value})});
+                const res = await fetch('/api/start_job', { method: 'POST', headers: authHeaders, body: JSON.stringify({theme: document.getElementById('themeInput').value, mainline: document.getElementById('mainlineInput').value, chapter_count: parseInt(document.getElementById('chapterCount').value), word_count: parseInt(document.getElementById('wordCount').value), target_lang: document.getElementById('targetLang').value})});
                 const data = await res.json();
                 if (res.ok) {
                     let lastCount = 0;
                     pollingInterval = setInterval(async () => {
                         try {
-                            const r = await fetch(`/api/task_status/${data.task_id}`); 
+                            const r = await fetch(`/api/task_status/${data.task_id}`, { headers: authHeaders }); 
                             const d = await r.json();
                             for(let i=lastCount; i<d.logs.length; i++) {
                                 const logText = d.logs[i];
@@ -387,16 +401,16 @@
             
             const btn = document.getElementById('btnGenOutline');
             btn.disabled = true; btn.innerHTML = "⏳ 算力调度中...";
-            document.getElementById('stepOutline').value = "🧠 正在调度 Gemini 大脑构思全局大纲，请稍候...";
-            printLog("[精修模式] 正在生成全局大纲并初始化项目存档...", "info");
+            document.getElementById('stepOutline').value = "🧠 正在调度您的专属 Gemini 大脑构思全局大纲，请稍候...";
+            printLog("[精修模式] 正在生成全局大纲并初始化个人存档...", "info");
 
             try {
-                const res = await fetch('/api/step/outline', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({theme: theme, mainline: document.getElementById('mainlineInput').value, chapter_count: parseInt(document.getElementById('chapterCount').value)})});
+                const res = await fetch('/api/step/outline', { method: 'POST', headers: authHeaders, body: JSON.stringify({theme: theme, mainline: document.getElementById('mainlineInput').value, chapter_count: parseInt(document.getElementById('chapterCount').value)})});
                 const data = await res.json();
                 if(res.ok) { 
                     document.getElementById('stepOutline').value = data.outline; 
                     document.getElementById('stepFilename').value = data.filename; 
-                    printLog("大纲已生成并安全落盘", "success"); triggerAutoSave(); 
+                    printLog("大纲已生成并安全落盘至个人沙箱", "success"); triggerAutoSave(); 
                 } else {
                     document.getElementById('stepOutline').value = "生成失败，请查看右侧日志。"; printLog("大纲生成失败: " + data.detail, "error");
                 }
@@ -409,7 +423,7 @@
 
         async function stepGenChapter() {
             const outline = document.getElementById('stepOutline').value;
-            if(!outline.trim() || outline.includes("正在调度 Gemini 大脑")) return alert("请先生成有效的大纲！");
+            if(!outline.trim() || outline.includes("正在调度您的专属")) return alert("请先生成有效的大纲！");
 
             const btn = document.getElementById('btnGenChapter');
             const chapIndex = document.getElementById('currentStepChapter').value;
@@ -422,7 +436,7 @@
             try {
                 const res = await fetch('/api/step/chapter', { 
                     method: 'POST', 
-                    headers: {'Content-Type': 'application/json'}, 
+                    headers: authHeaders, 
                     body: JSON.stringify({global_outline: outline, mainline: document.getElementById('mainlineInput').value, chapter_index: parseInt(chapIndex), word_count: parseInt(document.getElementById('wordCount').value), target_lang: document.getElementById('targetLang').value, last_tail: document.getElementById('stepLastTail').value})
                 });
                 
@@ -479,7 +493,7 @@
             const draftText = document.getElementById('stepChapterContent').value;
             const feedback = document.getElementById('stepFeedback').value;
             
-            if(!draftText.trim() || draftText.includes("正在唤醒 Gemini")) return alert("当前没有可重写的有效草稿！");
+            if(!draftText.trim() || draftText.includes("正在唤醒")) return alert("当前没有可重写的有效草稿！");
             if(!feedback.trim()) return alert("主编，请至少输入一点修改意见！");
 
             const btn = document.getElementById('btnRefine');
@@ -488,7 +502,7 @@
             printLog("[精修模式] 收到主编修改指令，开始回炉重造...", "info");
 
             try {
-                const res = await fetch('/api/step/refine', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({draft_text: draftText, user_feedback: feedback, word_count: parseInt(document.getElementById('wordCount').value)})});
+                const res = await fetch('/api/step/refine', { method: 'POST', headers: authHeaders, body: JSON.stringify({draft_text: draftText, user_feedback: feedback, word_count: parseInt(document.getElementById('wordCount').value)})});
                 const data = await res.json();
                 if(res.ok) { 
                     document.getElementById('stepChapterContent').value = data.chapter_text; 
@@ -508,12 +522,12 @@
             const maxChap = parseInt(document.getElementById('chapterCount').value);
             
             if(!filename) return alert("项目未初始化，请先生成大纲！");
-            if(!content.trim() || content.includes("正在调度") || content.includes("正在唤醒 Gemini")) return alert("当前无有效稿件可保存！");
+            if(!content.trim() || content.includes("正在调度") || content.includes("正在唤醒")) return alert("当前无有效稿件可保存！");
             
             btn.disabled = true; btn.innerHTML = "💾 强制落盘中...";
             
             try {
-                const res = await fetch('/api/step/save', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({theme: document.getElementById('themeInput').value, chapter_index: parseInt(chapInput.value), chapter_text: content, filename: filename})});
+                const res = await fetch('/api/step/save', { method: 'POST', headers: authHeaders, body: JSON.stringify({theme: document.getElementById('themeInput').value, chapter_index: parseInt(chapInput.value), chapter_text: content, filename: filename})});
                 if(res.ok) {
                     printLog(`第 ${chapInput.value} 章已彻底锁定并落盘入库！`, "success");
                     
