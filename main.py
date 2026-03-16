@@ -383,3 +383,24 @@ async def get_library_list(user: User = Depends(get_current_user)):
 async def read_novel_file(filename: str, user: User = Depends(get_current_user)):
     if not filename.endswith(".txt") or ".." in filename: raise HTTPException(status_code=400)
     with open(os.path.join(LIBRARY_DIR, user.username, filename), "r", encoding="utf-8") as f: return {"status": "success", "content": f.read()}
+
+# ==========================================
+# 📦 新增：资产安全导出接口 (原稿下载)
+# ==========================================
+@app.get("/api/library/download/{filename}")
+async def download_novel_file(filename: str, user: User = Depends(get_current_user)):
+    """带权限校验的资产导出接口"""
+    # 基础安全防御，防止路径穿越攻击 (Path Traversal)
+    if not filename.endswith(".txt") or ".." in filename: 
+        raise HTTPException(status_code=400, detail="非法的文件请求")
+        
+    file_path = os.path.join(LIBRARY_DIR, user.username, filename)
+    if not os.path.exists(file_path): 
+        raise HTTPException(status_code=404, detail="小说资产不存在或已被删除")
+        
+    # FileResponse 会自动处理文件流并添加正确的 Content-Disposition 响应头，强制浏览器下载
+    return FileResponse(
+        path=file_path, 
+        filename=filename, 
+        media_type="text/plain"
+    )
