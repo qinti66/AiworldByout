@@ -9,10 +9,15 @@ import json
 import hashlib
 import jwt
 from datetime import datetime, timedelta
+import httpx
+from dotenv import load_dotenv
 
 # ==========================================
 # 0. 引擎、环境与沙箱初始化 (多租户隔离版)
 # ==========================================
+# 加载 .env 环境变量配置 (实现本地代理与服务器直连的无缝切换)
+load_dotenv()
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 DATA_DIR = os.path.join(BASE_DIR, "data")
@@ -32,8 +37,8 @@ app = FastAPI()
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 tasks_db = {} 
 
-# --- 安全与认证配置 ---
-SECRET_KEY = "AutoNovel_Super_Secret_Key_2026"
+# --- 安全与认证配置 (已升级为 64 位强密钥) ---
+SECRET_KEY = "c8f5e1b29c4d8e7a6f3b2a1c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e" 
 ALGORITHM = "HS256"
 
 def hash_password(password: str): return hashlib.sha256(password.encode()).hexdigest()
@@ -66,7 +71,6 @@ async def register(req: AuthReq):
     if req.username in users: raise HTTPException(status_code=400, detail="该账号已存在，请换一个")
     users[req.username] = {"password": hash_password(req.password), "created_at": time.time()}
     with open(USERS_FILE, "w", encoding="utf-8") as f: json.dump(users, f, indent=2)
-    # 初始化用户的私人沙箱
     os.makedirs(os.path.join(WORKSPACES_DIR, req.username), exist_ok=True)
     os.makedirs(os.path.join(LIBRARY_DIR, req.username), exist_ok=True)
     return {"status": "success", "msg": "账号创建成功！"}
@@ -80,7 +84,7 @@ async def login(req: AuthReq):
     return {"status": "success", "token": token, "username": req.username}
 
 # ==========================================
-# ⚙️ 第四道防线：租户级独立算力配置 (BYOK)
+# ⚙️ 第四道防线：租户级独立算力配置 (BYOK) 与 动态网络路由
 # ==========================================
 def get_user_config_path(username: str): return os.path.join(CONFIGS_DIR, f"{username}.json")
 
@@ -92,8 +96,27 @@ def load_user_config(username: str):
 
 def get_ai_client(username: str):
     conf = load_user_config(username)
-    if not conf.get("api_key"): raise ValueError("❌ 致命错误：您尚未配置个人的 Gemini API Key，请前往【AI 配置】绑定您的算力。")
-    return OpenAI(api_key=conf["api_key"], base_url="https://generativelanguage.googleapis.com/v1beta/openai/")
+    if not conf.get("api_key"): 
+        raise ValueError("❌ 致命错误：您尚未配置个人的 Gemini API Key，请前往【AI 配置】绑定您的算力。")
+
+    # 核心改造：读取环境变量，动态决定网络通道
+    use_proxy = os.getenv("USE_PROXY", "False").lower() == "true"
+    proxy_url = os.getenv("PROXY_URL", "http://127.0.0.1:7890")
+
+    if use_proxy:
+        print(f"🌐 [网络路由] 当前处于本地代理模式，通过 {proxy_url} 穿透网络...")
+        # ⚠️ httpx 新版本要求使用单数形式的 proxy 参数
+        http_client = httpx.Client(proxy=proxy_url)
+        return OpenAI(
+            api_key=conf["api_key"], 
+            base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+            http_client=http_client
+        )
+    else:
+        return OpenAI(
+            api_key=conf["api_key"], 
+            base_url="https://generativelanguage.googleapis.com/v1beta/openai/"
+        )
 
 @app.get("/api/config/load")
 async def api_load_config(user: str = Depends(get_current_user)):
@@ -112,7 +135,13 @@ async def api_save_config(req: AIConfigReq, user: str = Depends(get_current_user
 @app.post("/api/config/test")
 async def api_test_config(req: AIConfigReq):
     try:
-        client = OpenAI(api_key=req.api_key, base_url="https://generativelanguage.googleapis.com/v1beta/openai/")
+        use_proxy = os.getenv("USE_PROXY", "False").lower() == "true"
+        proxy_url = os.getenv("PROXY_URL", "http://127.0.0.1:7890")
+        
+        # ⚠️ httpx 新版本要求使用单数形式的 proxy 参数
+        http_client = httpx.Client(proxy=proxy_url) if use_proxy else None
+        
+        client = OpenAI(api_key=req.api_key, base_url="https://generativelanguage.googleapis.com/v1beta/openai/", http_client=http_client)
         res = client.chat.completions.create(model="gemini-2.5-flash", messages=[{"role": "user", "content": "Ping"}], max_tokens=5, timeout=10.0)
         return {"status": "success", "msg": "✅ 连接成功！您的专属算力通道已打通。"}
     except Exception as e: return {"status": "failed", "msg": f"❌ 连接失败: {str(e)}"}
@@ -125,6 +154,7 @@ def diagnose_api_error(e: Exception) -> str:
     if "429" in err or "rate" in err: return "频率超限(429)"
     if "401" in err or "auth" in err: return "Key无效或透支(401)"
     if "timeout" in err: return "响应超时"
+    if "proxy" in err or "connect" in err: return "代理连通性失败"
     return err[:30] + "..."
 
 def log_to_task(task_id: str, message: str):
@@ -132,7 +162,7 @@ def log_to_task(task_id: str, message: str):
     print(f"[{task_id}] {message}")
 
 # ==========================================
-# ⚙️ 双轨流水线 (携带用户身份凭证)
+# ⚙️ 双轨流水线 (强制控制台曝光)
 # ==========================================
 def safe_chat_completion(username: str, task_id: str, messages: list, temperature=0.7):
     client = get_ai_client(username)
@@ -141,9 +171,11 @@ def safe_chat_completion(username: str, task_id: str, messages: list, temperatur
             res = client.chat.completions.create(model="gemini-2.5-pro", messages=messages, temperature=temperature, timeout=90.0)
             return res.choices[0].message.content
         except Exception as e:
-            if task_id: log_to_task(task_id, f"   ⚠️ [Pro预警] 第{attempt+1}次遇阻({diagnose_api_error(e)}).重试中...")
+            error_msg = f"⚠️ [Pro API预警] 第{attempt+1}次调用遇阻: {str(e)} | 诊断: {diagnose_api_error(e)}"
+            print(error_msg)
+            if task_id: log_to_task(task_id, error_msg)
             time.sleep((attempt + 1) * 3)
-    raise Exception(f"Gemini Pro 节点崩溃")
+    raise Exception("Gemini Pro 节点多次重试后彻底崩溃，请检查网络或代理配置。")
 
 def safe_chat_completion_flash(username: str, task_id: str, messages: list, temperature=0.7):
     client = get_ai_client(username)
@@ -152,9 +184,11 @@ def safe_chat_completion_flash(username: str, task_id: str, messages: list, temp
             res = client.chat.completions.create(model="gemini-2.5-flash", messages=messages, temperature=temperature, timeout=60.0)
             return res.choices[0].message.content
         except Exception as e: 
-            log_to_task(task_id, f"   ⚠️ [Flash预警] 第{attempt+1}次遇阻({diagnose_api_error(e)}).重试中...")
+            error_msg = f"⚠️ [Flash API预警] 第{attempt+1}次调用遇阻: {str(e)} | 诊断: {diagnose_api_error(e)}"
+            print(error_msg)
+            if task_id: log_to_task(task_id, error_msg)
             time.sleep((attempt + 1) * 3)
-    raise Exception(f"Gemini Flash 节点崩溃")
+    raise Exception("Gemini Flash 节点多次重试后彻底崩溃，请检查网络或代理配置。")
 
 def generate_chapter_auto(username: str, task_id: str, chapter_index: int, word_count: int, target_lang: str, global_outline: str, last_tail: str, mainline: str):
     log_to_task(task_id, f"   ⚡️ [引擎调度] 正在极速起草第 {chapter_index} 章...")
@@ -241,7 +275,6 @@ async def workspace_load(workspace_id: str, user: str = Depends(get_current_user
 # ==========================================
 @app.post("/api/start_job")
 async def start_job(req: StartJobRequest, background_tasks: BackgroundTasks, user: str = Depends(get_current_user)):
-    # 🌟 命名空间隔离
     task_id = f"{user}_{int(time.time())}"
     tasks_db[task_id] = {"status": "running", "logs": []}
     background_tasks.add_task(production_engine, user, task_id, req)
@@ -249,19 +282,26 @@ async def start_job(req: StartJobRequest, background_tasks: BackgroundTasks, use
 
 @app.get("/api/task_status/{task_id}")
 async def get_task_status(task_id: str, user: str = Depends(get_current_user)):
-    # 防止越权查看他人任务
     if not task_id.startswith(f"{user}_") or task_id not in tasks_db: raise HTTPException(status_code=404, detail="任务失效或无权限")
     return tasks_db[task_id]
 
 @app.post("/api/step/outline")
 async def step_generate_outline(req: StepOutlineReq, user: str = Depends(get_current_user)):
-    outline_prompt = f"核心主题：【{req.theme}】\n贯穿主线：【{req.mainline}】\n请严格围绕主线，构建极其详尽的世界观及前 {req.chapter_count} 章细纲。"
-    outline = safe_chat_completion(user, None, [{"role": "user", "content": outline_prompt}])
-    filename = f"Novel_Step_{int(time.time())}.txt"
-    user_lib_dir = os.path.join(LIBRARY_DIR, user)
-    os.makedirs(user_lib_dir, exist_ok=True)
-    with open(os.path.join(user_lib_dir, filename), "w", encoding="utf-8") as f: f.write(f"Theme: {req.theme}\nMainline: {req.mainline}\nMode: 专家精修模式\n\n")
-    return {"status": "success", "outline": outline, "filename": filename}
+    try:
+        outline_prompt = f"核心主题：【{req.theme}】\n贯穿主线：【{req.mainline}】\n请严格围绕主线，构建极其详尽的世界观及前 {req.chapter_count} 章细纲。"
+        # 异常阻断：一旦失败，立刻打断前端，拒绝挂起死等
+        outline = safe_chat_completion(user, None, [{"role": "user", "content": outline_prompt}])
+        
+        filename = f"Novel_Step_{int(time.time())}.txt"
+        user_lib_dir = os.path.join(LIBRARY_DIR, user)
+        os.makedirs(user_lib_dir, exist_ok=True)
+        with open(os.path.join(user_lib_dir, filename), "w", encoding="utf-8") as f: 
+            f.write(f"Theme: {req.theme}\nMainline: {req.mainline}\nMode: 专家精修模式\n\n")
+            
+        return {"status": "success", "outline": outline, "filename": filename}
+    except Exception as e:
+        # 直接甩给前端 500 状态，终止 "⏳ 算力调度中..." 动画
+        raise HTTPException(status_code=500, detail=f"大纲调度失败，原因: {str(e)}")
 
 @app.post("/api/step/chapter")
 async def step_generate_chapter_stream(req: StepChapterReq, user: str = Depends(get_current_user)):
@@ -289,7 +329,7 @@ async def step_generate_chapter_stream(req: StepChapterReq, user: str = Depends(
             except Exception as e:
                 yield f"data: {json.dumps({'type': 'warn', 'content': f'⚠️ 请求遇阻({diagnose_api_error(e)}). 正在重试...'})}\n\n"
                 time.sleep((attempt + 1) * 3)
-        yield f"data: {json.dumps({'type': 'error', 'content': '❌ 流水线彻底崩溃：请检查 API 额度。'})}\n\n"
+        yield f"data: {json.dumps({'type': 'error', 'content': '❌ 流水线彻底崩溃：请检查 API 额度与网络。'})}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 

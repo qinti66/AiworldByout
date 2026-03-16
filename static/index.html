@@ -308,6 +308,9 @@
                 document.getElementById('btnConfirm').disabled = false;
                 document.getElementById('btnConfirm').innerHTML = "✅ 确认定稿，进入下一章";
                 
+                // 新建空白项目时，重置监控大屏
+                document.getElementById('terminal').innerHTML = '<div class="text-gray-400">> 系统待命...</div>';
+                
                 printLog("已新建空白项目。");
                 return;
             }
@@ -356,6 +359,9 @@
         async function startAutoProduction() {
             if(!document.getElementById('themeInput').value.trim()) return alert("必须填写核心主题！");
             
+            // 启动托管生产线前，清空旧日志
+            document.getElementById('terminal').innerHTML = '<div class="text-gray-400">> 系统待命...</div>';
+            
             const startBtn = document.getElementById('startAutoBtn');
             startBtn.disabled = true;
             startBtn.innerHTML = "🚀 流水线狂奔中... (请勿刷新)";
@@ -399,6 +405,20 @@
             const theme = document.getElementById('themeInput').value;
             if(!theme.trim()) return alert("老板，请先填写核心主题！");
             
+            // 清空监控大屏，避免日志无限堆积导致浏览器内存泄漏
+            document.getElementById('terminal').innerHTML = '<div class="text-gray-400">> 系统待命...</div>';
+            
+            // 强制复位UI状态与进度变量，解开死锁
+            document.getElementById('currentStepChapter').value = 1;
+            document.getElementById('currentStepChapter').disabled = false;
+            document.getElementById('btnGenChapter').disabled = false;
+            document.getElementById('btnGenChapter').innerHTML = "🤖 流式生成初稿";
+            document.getElementById('btnConfirm').disabled = false;
+            document.getElementById('btnConfirm').innerHTML = "✅ 确认定稿，进入下一章";
+            document.getElementById('stepChapterContent').value = "";
+            document.getElementById('stepLastTail').value = "";
+            document.getElementById('stepFeedback').value = "";
+
             const btn = document.getElementById('btnGenOutline');
             btn.disabled = true; btn.innerHTML = "⏳ 算力调度中...";
             document.getElementById('stepOutline').value = "🧠 正在调度您的专属 Gemini 大脑构思全局大纲，请稍候...";
@@ -519,39 +539,59 @@
             const chapInput = document.getElementById('currentStepChapter');
             const filename = document.getElementById('stepFilename').value;
             const content = document.getElementById('stepChapterContent').value;
-            const maxChap = parseInt(document.getElementById('chapterCount').value);
             
+            // 强制读取并设置保底值，防止 DOM 节点被清空导致 NaN 错误
+            const maxChap = parseInt(document.getElementById('chapterCount').value) || 3; 
+
             if(!filename) return alert("项目未初始化，请先生成大纲！");
             if(!content.trim() || content.includes("正在调度") || content.includes("正在唤醒")) return alert("当前无有效稿件可保存！");
-            
+
+            // 状态冻结：在发起网络请求前，把当前章节数死死按在常量里，杜绝数值突变
+            const currentChap = parseInt(chapInput.value);
+
             btn.disabled = true; btn.innerHTML = "💾 强制落盘中...";
-            
+
             try {
-                const res = await fetch('/api/step/save', { method: 'POST', headers: authHeaders, body: JSON.stringify({theme: document.getElementById('themeInput').value, chapter_index: parseInt(chapInput.value), chapter_text: content, filename: filename})});
+                const res = await fetch('/api/step/save', { 
+                    method: 'POST', 
+                    headers: authHeaders, 
+                    body: JSON.stringify({
+                        theme: document.getElementById('themeInput').value, 
+                        chapter_index: currentChap, 
+                        chapter_text: content, 
+                        filename: filename
+                    })
+                });
+                
                 if(res.ok) {
-                    printLog(`第 ${chapInput.value} 章已彻底锁定并落盘入库！`, "success");
-                    
-                    if (parseInt(chapInput.value) >= maxChap) {
-                        chapInput.value = parseInt(chapInput.value) + 1; 
+                    // 在监控大屏上精准打印当前的真实进度，拒绝黑盒操作
+                    printLog(`第 ${currentChap} 章已彻底锁定并落盘入库！(当前进度: ${currentChap} / 目标: ${maxChap})`, "success");
+
+                    if (currentChap >= maxChap) {
+                        chapInput.value = currentChap + 1;
                         document.getElementById('stepChapterContent').value = '🎉 本项目全本已生成完毕！生产线已锁定。请前往【书库】查看或导出定稿。';
                         document.getElementById('stepFeedback').value = '';
                         document.getElementById('btnGenChapter').disabled = true;
                         document.getElementById('btnGenChapter').innerHTML = "✅ 全本已完结";
                         chapInput.disabled = true;
-                        printLog("🎉 全本生产计划已完成！进度已锁定。", "success");
+                        printLog("🎉 触发完结机制：全本生产计划已完成！进度已锁定。", "success");
                     } else {
-                        chapInput.value = parseInt(chapInput.value) + 1;
+                        chapInput.value = currentChap + 1;
                         document.getElementById('stepChapterContent').value = '';
                         document.getElementById('stepFeedback').value = '';
                     }
                     triggerAutoSave(); 
                 }
-            } catch(e) { printLog("落盘保存失败", "error"); }
-            
-            if (parseInt(chapInput.value) > maxChap) {
+            } catch(e) { 
+                printLog("落盘保存失败", "error"); 
+            }
+
+            // 按钮状态更新也必须依赖冻结的常量
+            if (currentChap >= maxChap) {
                 btn.innerHTML = "✅ 项目完结"; 
             } else {
-                btn.innerHTML = "✅ 确认定稿，进入下一章"; btn.disabled = false;
+                btn.innerHTML = "✅ 确认定稿，进入下一章"; 
+                btn.disabled = false;
             }
         }
     </script>
