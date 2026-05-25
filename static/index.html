@@ -110,6 +110,7 @@
                     </div>
                     
                     <div class="flex flex-col flex-1 gap-3 mt-2">
+                        <textarea id="stepSummaryMatrix" class="hidden input-trigger"></textarea>
                         <textarea id="stepLastTail" class="hidden input-trigger"></textarea>
                         
                         <div class="flex-1 flex flex-col relative">
@@ -247,6 +248,7 @@
                     chapter_count: parseInt(document.getElementById('chapterCount').value) || 3,
                     outline: document.getElementById('stepOutline').value,
                     current_step_chapter: parseInt(document.getElementById('currentStepChapter').value) || 1,
+                    summary_matrix: document.getElementById('stepSummaryMatrix').value,
                     last_tail: document.getElementById('stepLastTail').value,
                     step_chapter_content: document.getElementById('stepChapterContent').value,
                     step_feedback: document.getElementById('stepFeedback').value,
@@ -299,6 +301,8 @@
                 document.getElementById('currentStepChapter').value = 1;
                 document.getElementById('stepChapterContent').value = "";
                 document.getElementById('stepFeedback').value = "";
+                document.getElementById('stepSummaryMatrix').value = "";
+                document.getElementById('stepLastTail').value = "";
                 document.getElementById('saveStatus').innerText = "☁️ 云端已就绪";
                 document.getElementById('saveStatus').className = "text-gray-400";
                 
@@ -308,7 +312,6 @@
                 document.getElementById('btnConfirm').disabled = false;
                 document.getElementById('btnConfirm').innerHTML = "✅ 确认定稿，进入下一章";
                 
-                // 新建空白项目时，重置监控大屏
                 document.getElementById('terminal').innerHTML = '<div class="text-gray-400">> 系统待命...</div>';
                 
                 printLog("已新建空白项目。");
@@ -327,7 +330,8 @@
                     document.getElementById('chapterCount').value = d.chapter_count;
                     document.getElementById('stepOutline').value = d.outline;
                     document.getElementById('currentStepChapter').value = d.current_step_chapter;
-                    document.getElementById('stepLastTail').value = d.last_tail;
+                    document.getElementById('stepSummaryMatrix').value = d.summary_matrix || "";
+                    document.getElementById('stepLastTail').value = d.last_tail || "";
                     document.getElementById('stepChapterContent').value = d.step_chapter_content;
                     document.getElementById('stepFeedback').value = d.step_feedback;
                     document.getElementById('stepFilename').value = d.filename;
@@ -359,7 +363,6 @@
         async function startAutoProduction() {
             if(!document.getElementById('themeInput').value.trim()) return alert("必须填写核心主题！");
             
-            // 启动托管生产线前，清空旧日志
             document.getElementById('terminal').innerHTML = '<div class="text-gray-400">> 系统待命...</div>';
             
             const startBtn = document.getElementById('startAutoBtn');
@@ -405,10 +408,8 @@
             const theme = document.getElementById('themeInput').value;
             if(!theme.trim()) return alert("老板，请先填写核心主题！");
             
-            // 清空监控大屏，避免日志无限堆积导致浏览器内存泄漏
             document.getElementById('terminal').innerHTML = '<div class="text-gray-400">> 系统待命...</div>';
             
-            // 强制复位UI状态与进度变量，解开死锁
             document.getElementById('currentStepChapter').value = 1;
             document.getElementById('currentStepChapter').disabled = false;
             document.getElementById('btnGenChapter').disabled = false;
@@ -416,7 +417,8 @@
             document.getElementById('btnConfirm').disabled = false;
             document.getElementById('btnConfirm').innerHTML = "✅ 确认定稿，进入下一章";
             document.getElementById('stepChapterContent').value = "";
-            document.getElementById('stepLastTail').value = "";
+            document.getElementById('stepSummaryMatrix').value = ""; 
+            document.getElementById('stepLastTail').value = ""; 
             document.getElementById('stepFeedback').value = "";
 
             const btn = document.getElementById('btnGenOutline');
@@ -457,7 +459,7 @@
                 const res = await fetch('/api/step/chapter', { 
                     method: 'POST', 
                     headers: authHeaders, 
-                    body: JSON.stringify({global_outline: outline, mainline: document.getElementById('mainlineInput').value, chapter_index: parseInt(chapIndex), word_count: parseInt(document.getElementById('wordCount').value), target_lang: document.getElementById('targetLang').value, last_tail: document.getElementById('stepLastTail').value})
+                    body: JSON.stringify({global_outline: outline, mainline: document.getElementById('mainlineInput').value, chapter_index: parseInt(chapIndex), word_count: parseInt(document.getElementById('wordCount').value), target_lang: document.getElementById('targetLang').value, summary_matrix: document.getElementById('stepSummaryMatrix').value, last_tail: document.getElementById('stepLastTail').value})
                 });
                 
                 const reader = res.body.getReader();
@@ -498,8 +500,7 @@
                 }
                 
                 if (fullText.trim().length > 0) {
-                    document.getElementById('stepLastTail').value = fullText.slice(-800);
-                    printLog(`第 ${chapIndex} 章生成完成！请主编审阅。`, "success"); 
+                    printLog(`第 ${chapIndex} 章初稿生成完成！请主编审阅。`, "success"); 
                     triggerAutoSave(); 
                 }
             } catch(e) {
@@ -526,7 +527,6 @@
                 const data = await res.json();
                 if(res.ok) { 
                     document.getElementById('stepChapterContent').value = data.chapter_text; 
-                    document.getElementById('stepLastTail').value = data.last_tail; 
                     printLog("回炉重写完成！", "success"); triggerAutoSave(); 
                 }
             } catch(e) { printLog("重写网络异常", "error"); }
@@ -540,16 +540,15 @@
             const filename = document.getElementById('stepFilename').value;
             const content = document.getElementById('stepChapterContent').value;
             
-            // 强制读取并设置保底值，防止 DOM 节点被清空导致 NaN 错误
             const maxChap = parseInt(document.getElementById('chapterCount').value) || 3; 
 
             if(!filename) return alert("项目未初始化，请先生成大纲！");
             if(!content.trim() || content.includes("正在调度") || content.includes("正在唤醒")) return alert("当前无有效稿件可保存！");
 
-            // 状态冻结：在发起网络请求前，把当前章节数死死按在常量里，杜绝数值突变
             const currentChap = parseInt(chapInput.value);
 
-            btn.disabled = true; btn.innerHTML = "💾 强制落盘中...";
+            btn.disabled = true; btn.innerHTML = "💾 强制落盘并压缩记忆...";
+            printLog(`[记忆引擎] 正在落盘并提取第 ${currentChap} 章极简剧情快照...`, "info");
 
             try {
                 const res = await fetch('/api/step/save', { 
@@ -564,8 +563,14 @@
                 });
                 
                 if(res.ok) {
-                    // 在监控大屏上精准打印当前的真实进度，拒绝黑盒操作
+                    const data = await res.json();
                     printLog(`第 ${currentChap} 章已彻底锁定并落盘入库！(当前进度: ${currentChap} / 目标: ${maxChap})`, "success");
+
+                    // 🧠【核心记忆灌注】接收后端的极简摘要和物理尾部
+                    let matrix = document.getElementById('stepSummaryMatrix').value;
+                    matrix += `\n【第${currentChap}章摘要】：${data.summary}`;
+                    document.getElementById('stepSummaryMatrix').value = matrix;
+                    document.getElementById('stepLastTail').value = data.new_tail;
 
                     if (currentChap >= maxChap) {
                         chapInput.value = currentChap + 1;
@@ -583,10 +588,9 @@
                     triggerAutoSave(); 
                 }
             } catch(e) { 
-                printLog("落盘保存失败", "error"); 
+                printLog("落盘或压缩记忆失败", "error"); 
             }
 
-            // 按钮状态更新也必须依赖冻结的常量
             if (currentChap >= maxChap) {
                 btn.innerHTML = "✅ 项目完结"; 
             } else {

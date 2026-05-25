@@ -13,12 +13,8 @@ import httpx
 from dotenv import load_dotenv
 import bcrypt
 
-# 导入数据库模块
 from database import engine, Base, get_db, SessionLocal, User, Workspace, TaskLog
 
-# ==========================================
-# 0. 引擎、环境与沙箱初始化
-# ==========================================
 load_dotenv()
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -27,24 +23,19 @@ DATA_DIR = os.path.join(BASE_DIR, "data")
 CONFIGS_DIR = os.path.join(DATA_DIR, "configs")
 LIBRARY_DIR = os.path.join(DATA_DIR, "library")
 
-# 初始化目录结构
 for d in [STATIC_DIR, DATA_DIR, CONFIGS_DIR, LIBRARY_DIR]:
     if not os.path.exists(d): os.makedirs(d)
 
-# 确保数据库表存在 (容错设计)
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI()
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
-# 保留内存字典，仅用于前端实时的打字机日志流式拉取
 tasks_db = {} 
 
-# --- 安全与认证配置 ---
 SECRET_KEY = "c8f5e1b29c4d8e7a6f3b2a1c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e" 
 ALGORITHM = "HS256"
 
-# 引入工业级密码加密 (原生 Bcrypt)
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     return bcrypt.checkpw(plain_password.encode('utf-8'), hashed_password.encode('utf-8'))
 
@@ -56,7 +47,6 @@ def get_password_hash(password: str) -> str:
 def create_jwt_token(data: dict): 
     return jwt.encode(data, SECRET_KEY, algorithm=ALGORITHM)
 
-# 🛡️ 鉴权网关：将传入的 Token 直接映射为数据库中的 User 对象
 async def get_current_user(authorization: str = Header(None), db: Session = Depends(get_db)):
     if not authorization or not authorization.startswith("Bearer "): raise HTTPException(status_code=401, detail="未授权访问")
     token = authorization.split(" ")[1]
@@ -68,28 +58,25 @@ async def get_current_user(authorization: str = Header(None), db: Session = Depe
         return user
     except: raise HTTPException(status_code=401, detail="Token 失效，请重新登录")
 
-# --- 数据模型定义 ---
+# ==========================================
+# 🧠 数据模型更新 (加入 summary_matrix)
+# ==========================================
 class AuthReq(BaseModel): username: str; password: str
 class StartJobRequest(BaseModel): theme: str; mainline: str = ""; chapter_count: int; word_count: int; target_lang: str
 class StepOutlineReq(BaseModel): theme: str; mainline: str = ""; chapter_count: int
-class StepChapterReq(BaseModel): global_outline: str; mainline: str = ""; chapter_index: int; word_count: int; target_lang: str; last_tail: str
+class StepChapterReq(BaseModel): global_outline: str; mainline: str = ""; chapter_index: int; word_count: int; target_lang: str; summary_matrix: str; last_tail: str
 class StepRefineReq(BaseModel): draft_text: str; user_feedback: str; word_count: int
 class StepSaveReq(BaseModel): theme: str; chapter_index: int; chapter_text: str; filename: str
-class WorkspaceStateReq(BaseModel): workspace_id: str; theme: str; mainline: str = ""; target_lang: str; word_count: int; chapter_count: int; outline: str; current_step_chapter: int; last_tail: str; step_chapter_content: str; step_feedback: str; filename: str
+class WorkspaceStateReq(BaseModel): workspace_id: str; theme: str; mainline: str = ""; target_lang: str; word_count: int; chapter_count: int; outline: str; current_step_chapter: int; summary_matrix: str; last_tail: str; step_chapter_content: str; step_feedback: str; filename: str
 class AIConfigReq(BaseModel): api_key: str; role: str
 
-# ==========================================
-# 🔐 身份认证路由 (已接入 DB)
-# ==========================================
 @app.post("/api/auth/register")
 async def register(req: AuthReq, db: Session = Depends(get_db)):
     existing_user = db.query(User).filter(User.username == req.username).first()
     if existing_user: raise HTTPException(status_code=400, detail="该账号已存在，请换一个")
-    
     new_user = User(username=req.username, password_hash=get_password_hash(req.password))
     db.add(new_user)
     db.commit()
-    
     os.makedirs(os.path.join(LIBRARY_DIR, req.username), exist_ok=True)
     return {"status": "success", "msg": "账号创建成功！"}
 
@@ -98,15 +85,10 @@ async def login(req: AuthReq, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.username == req.username).first()
     if not user or not verify_password(req.password, user.password_hash): 
         raise HTTPException(status_code=401, detail="账号或密码错误")
-    
     token = create_jwt_token({"sub": user.username, "exp": datetime.utcnow() + timedelta(days=7)})
     return {"status": "success", "token": token, "username": user.username}
 
-# ==========================================
-# ⚙️ 算力配置与网络路由
-# ==========================================
 def get_user_config_path(username: str): return os.path.join(CONFIGS_DIR, f"{username}.json")
-
 def load_user_config(username: str):
     path = get_user_config_path(username)
     if os.path.exists(path):
@@ -118,7 +100,6 @@ def get_ai_client(username: str):
     if not conf.get("api_key"): raise ValueError("❌ 尚未配置 Gemini API Key")
     use_proxy = os.getenv("USE_PROXY", "False").lower() == "true"
     proxy_url = os.getenv("PROXY_URL", "http://127.0.0.1:7890")
-
     http_client = httpx.Client(proxy=proxy_url) if use_proxy else None
     return OpenAI(api_key=conf["api_key"], base_url="https://generativelanguage.googleapis.com/v1beta/openai/", http_client=http_client)
 
@@ -142,15 +123,11 @@ async def api_test_config(req: AIConfigReq):
         use_proxy = os.getenv("USE_PROXY", "False").lower() == "true"
         proxy_url = os.getenv("PROXY_URL", "http://127.0.0.1:7890")
         http_client = httpx.Client(proxy=proxy_url) if use_proxy else None
-        
         client = OpenAI(api_key=req.api_key, base_url="https://generativelanguage.googleapis.com/v1beta/openai/", http_client=http_client)
         client.chat.completions.create(model="gemini-2.5-flash", messages=[{"role": "user", "content": "Ping"}], max_tokens=5, timeout=10.0)
         return {"status": "success", "msg": "✅ 连接成功！算力通道已打通。"}
     except Exception as e: return {"status": "failed", "msg": f"❌ 连接失败: {str(e)}"}
 
-# ==========================================
-# 🛡️ 异常探针与基础流水线
-# ==========================================
 def diagnose_api_error(e: Exception) -> str:
     err = str(e).lower()
     if "429" in err or "rate" in err: return "频率超限(429)"
@@ -188,21 +165,15 @@ def safe_chat_completion_flash(username: str, task_id: str, messages: list, temp
             time.sleep((attempt + 1) * 3)
     raise Exception("API多次重试崩溃")
 
-# ==========================================
-# 🗄️ 工作区存储引擎 (全面升级 ORM 数据库)
-# ==========================================
 @app.post("/api/workspace/autosave")
 async def workspace_autosave(req: WorkspaceStateReq, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     ws = db.query(Workspace).filter(Workspace.id == req.workspace_id, Workspace.user_id == user.id).first()
     update_data = req.model_dump(exclude={"workspace_id"})
-    
     if not ws:
         new_ws = Workspace(id=req.workspace_id, user_id=user.id, **update_data)
         db.add(new_ws)
     else:
-        for key, value in update_data.items():
-            setattr(ws, key, value)
-            
+        for key, value in update_data.items(): setattr(ws, key, value)
     db.commit()
     return {"status": "success"}
 
@@ -216,14 +187,20 @@ async def workspace_list(user: User = Depends(get_current_user), db: Session = D
 async def workspace_load(workspace_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     ws = db.query(Workspace).filter(Workspace.id == workspace_id, Workspace.user_id == user.id).first()
     if not ws: raise HTTPException(status_code=404, detail="存档不存在")
-    
     data = {column.name: getattr(ws, column.name) for column in ws.__table__.columns}
     data["workspace_id"] = data.pop("id")
     return {"status": "success", "data": data}
 
-# ==========================================
-# 🚀 生产调度与审计入库 API
-# ==========================================
+def generate_chapter_auto_super_context(username: str, task_id: str, target_lang: str, draft_prompt: str):
+    final_text_cn = safe_chat_completion_flash(username, task_id, [{"role": "system", "content": load_user_config(username)["role"]}, {"role": "user", "content": draft_prompt}], temperature=0.7)
+    if target_lang == "中文 (不翻译)": 
+        return final_text_cn, final_text_cn
+    else:
+        log_to_task(task_id, f"   🌐 [引擎调度] 启动 {target_lang} 本地化出海翻译...")
+        trans_prompt = f"极其地道翻译为 {target_lang}，纯正文输出：\n\n{final_text_cn}"
+        final_text_en = safe_chat_completion_flash(username, task_id, [{"role": "system", "content": "出海翻译专家"}, {"role": "user", "content": trans_prompt}], temperature=0.3)
+        return final_text_en, final_text_cn
+
 def production_engine(username: str, user_id: int, task_id: str, req: StartJobRequest):
     db = SessionLocal()
     t_log = TaskLog(task_id=task_id, user_id=user_id, action_type="auto_pipeline", status="running", model_used="gemini-2.5-flash")
@@ -234,20 +211,31 @@ def production_engine(username: str, user_id: int, task_id: str, req: StartJobRe
         user_lib_dir = os.path.join(LIBRARY_DIR, username)
         export_file = os.path.join(user_lib_dir, f"Novel_Auto_{int(time.time())}.txt")
         
-        log_to_task(task_id, "📂 正在解析主题，构思大纲...")
-        outline_prompt = f"核心主题：【{req.theme}】\n主线：【{req.mainline}】\n构建前 {req.chapter_count} 章细纲。"
+        log_to_task(task_id, "📂 [战略层] 正在解析主题，构思全局大纲...")
+        outline_prompt = f"核心主题：【{req.theme}】\n主线：【{req.mainline}】\n请构建前 {req.chapter_count} 章详尽细纲。"
         global_outline = safe_chat_completion_flash(username, task_id, [{"role": "user", "content": outline_prompt}])
         
         with open(export_file, "w", encoding="utf-8") as f: f.write(f"Theme: {req.theme}\nMainline: {req.mainline}\n\n")
 
-        last_tail = ""
+        # 🧠 三级记忆引擎初始化
+        story_summary_matrix = ""  
+        last_tail = ""             
+        
         for i in range(1, req.chapter_count + 1):
             log_to_task(task_id, f"\n▶️ 开启榨取任务：第 {i} 章")
-            draft_prompt = f"核心主线约束：【{req.mainline}】\n全局大纲：\n{global_outline[:1000]}\n上文衔接：{last_tail}\n核心要求：纯正文。字数：{req.word_count}左右。"
-            final_text = safe_chat_completion_flash(username, task_id, [{"role": "system", "content": load_user_config(username)["role"]}, {"role": "user", "content": draft_prompt}], temperature=0.7)
-            last_tail = final_text[-800:]
             
-            with open(export_file, "a", encoding="utf-8") as f: f.write(f"### Chapter {i} ###\n\n{final_text}\n\n" + "-"*50 + "\n\n")
+            draft_prompt = f"核心主线：【{req.mainline}】\n全局大纲：\n{global_outline[:1500]}\n前情提要(中程记忆)：\n{story_summary_matrix}\n上文物理衔接(短程记忆)：\n{last_tail}\n\n核心要求：严格接续上文，纯正文输出，字数：{req.word_count}左右。"
+            final_to_save, final_cn = generate_chapter_auto_super_context(username, task_id, req.target_lang, draft_prompt)
+            
+            last_tail = final_cn[-1000:]
+            
+            log_to_task(task_id, f"   🗜️ [记忆引擎] 正在将第 {i} 章压缩进中程记忆库...")
+            compress_prompt = f"请将以下小说章节内容压缩为不超过200字的极简剧情摘要。只保留核心事件推进、人物生死状态、核心伏笔。严禁废话：\n\n{final_cn}"
+            chapter_summary = safe_chat_completion_flash(username, task_id, [{"role": "user", "content": compress_prompt}])
+            
+            story_summary_matrix += f"\n【第{i}章摘要】：{chapter_summary}"
+            
+            with open(export_file, "a", encoding="utf-8") as f: f.write(f"### Chapter {i} ###\n\n{final_to_save}\n\n" + "-"*50 + "\n\n")
             log_to_task(task_id, f"💾 [资产入库] 第 {i} 章已安全落盘！")
             
         tasks_db[task_id]["status"] = "completed"
@@ -305,7 +293,8 @@ async def step_generate_chapter_stream(req: StepChapterReq, user: User = Depends
         except Exception as e:
             yield f"data: {json.dumps({'type': 'error', 'content': str(e)})}\n\n"; return
             
-        prompt = f"核心主线约束：【{req.mainline}】\n全局大纲：\n{req.global_outline[:2000]}\n上文衔接：{req.last_tail}\n核心要求：直接输出纯正文。字数：{req.word_count}左右。"
+        # 🧠【核心记忆强化】大纲 + 摘要矩阵 + 尾部衔接
+        prompt = f"核心主线约束：【{req.mainline}】\n全局大纲：\n{req.global_outline[:2000]}\n前情提要(中程记忆)：\n{req.summary_matrix}\n上文衔接(短程记忆)：\n{req.last_tail}\n\n核心要求：紧接上文，直接输出纯正文。字数：{req.word_count}左右。"
         yield f"data: {json.dumps({'type': 'info', 'content': '🚀 正在唤醒您的专属 Gemini 核心引擎...'})}\n\n"
         
         for attempt in range(3):
@@ -341,12 +330,21 @@ async def step_generate_chapter_stream(req: StepChapterReq, user: User = Depends
 @app.post("/api/step/refine")
 async def step_refine_chapter(req: StepRefineReq, user: User = Depends(get_current_user)):
     refined_text = safe_chat_completion(user.username, None, [{"role": "user", "content": f"初稿：\n{req.draft_text}\n请按意见重写：\n{req.user_feedback}\n字数：{req.word_count}。纯正文。"}], temperature=0.7)
-    return {"status": "success", "chapter_text": refined_text, "last_tail": refined_text[-800:]}
+    return {"status": "success", "chapter_text": refined_text}
 
 @app.post("/api/step/save")
 async def step_save_chapter(req: StepSaveReq, user: User = Depends(get_current_user)):
     with open(os.path.join(LIBRARY_DIR, user.username, req.filename), "a", encoding="utf-8") as f: f.write(f"### Chapter {req.chapter_index} ###\n\n{req.chapter_text}\n\n" + "-"*50 + "\n\n")
-    return {"status": "success"}
+    
+    # 【核心新增】调用廉价的 Flash 模型，在后台默默进行章节极致压缩榨汁
+    compress_prompt = f"请将以下小说章节内容压缩为不超过200字的极简剧情摘要。只保留核心事件推进、人物生死状态、核心伏笔。严禁废话：\n\n{req.chapter_text}"
+    try:
+        summary = safe_chat_completion_flash(user.username, None, [{"role": "user", "content": compress_prompt}])
+    except Exception as e:
+        summary = f"(摘要提取失败: {str(e)})"
+        
+    new_tail = req.chapter_text[-1000:]
+    return {"status": "success", "summary": summary, "new_tail": new_tail}
 
 # ==========================================
 # 页面与其他静态路由
@@ -384,23 +382,9 @@ async def read_novel_file(filename: str, user: User = Depends(get_current_user))
     if not filename.endswith(".txt") or ".." in filename: raise HTTPException(status_code=400)
     with open(os.path.join(LIBRARY_DIR, user.username, filename), "r", encoding="utf-8") as f: return {"status": "success", "content": f.read()}
 
-# ==========================================
-# 📦 新增：资产安全导出接口 (原稿下载)
-# ==========================================
 @app.get("/api/library/download/{filename}")
 async def download_novel_file(filename: str, user: User = Depends(get_current_user)):
-    """带权限校验的资产导出接口"""
-    # 基础安全防御，防止路径穿越攻击 (Path Traversal)
-    if not filename.endswith(".txt") or ".." in filename: 
-        raise HTTPException(status_code=400, detail="非法的文件请求")
-        
+    if not filename.endswith(".txt") or ".." in filename: raise HTTPException(status_code=400, detail="非法的文件请求")
     file_path = os.path.join(LIBRARY_DIR, user.username, filename)
-    if not os.path.exists(file_path): 
-        raise HTTPException(status_code=404, detail="小说资产不存在或已被删除")
-        
-    # FileResponse 会自动处理文件流并添加正确的 Content-Disposition 响应头，强制浏览器下载
-    return FileResponse(
-        path=file_path, 
-        filename=filename, 
-        media_type="text/plain"
-    )
+    if not os.path.exists(file_path): raise HTTPException(status_code=404, detail="小说资产不存在或已被删除")
+    return FileResponse(path=file_path, filename=filename, media_type="text/plain")
