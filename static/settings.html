@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>AI 配置中枢 - 多用户 AI 小说创作平台</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 text-gray-800 font-sans h-screen flex flex-col">
+    <header class="bg-gray-900 text-white p-4 flex justify-between items-center shadow-lg">
+        <div class="flex items-center gap-4">
+            <h1 class="text-xl font-bold text-indigo-400">⚡️ 多用户 AI 小说创作平台</h1>
+            <span class="text-xs bg-gray-800 px-2 py-1 rounded shadow-inner" id="userDisplay">工号: --</span>
+            <button onclick="logout()" class="text-xs text-red-400 hover:text-red-300 transition underline">安全登出</button>
+        </div>
+        <nav class="flex gap-4 text-sm font-bold">
+            <a href="/" class="text-gray-400 hover:text-white transition pb-1">⚙️ 生产车间</a>
+            <a href="/library" class="text-gray-400 hover:text-white transition pb-1">📚 专属书库</a>
+            <a href="/settings" class="text-indigo-400 border-b-2 border-indigo-400 pb-1">🎛️ 算力与人设配置</a>
+        </nav>
+    </header>
+
+    <main class="flex-1 overflow-y-auto p-8 max-w-5xl mx-auto w-full">
+        <div class="mb-8">
+            <h2 class="text-3xl font-bold text-gray-800">矩阵引擎私有配置 (BYOK)</h2>
+            <p class="text-sm text-gray-500 mt-2">系统已为您加载工业级默认人设。您的密钥与提示词修改将完全沙箱隔离，绝不与其他员工互通。</p>
+        </div>
+
+        <div class="space-y-6">
+            <div class="bg-white rounded-xl shadow-md border border-gray-200 p-6 relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-1.5 h-full bg-green-500"></div>
+                <div class="flex justify-between items-start mb-4 pl-2">
+                    <div>
+                        <h3 class="text-xl font-bold text-gray-800 flex items-center gap-2">🟢 Kimi (Moonshot) <span class="text-xs bg-green-100 text-green-800 px-2 py-1 rounded border border-green-200">核心主笔</span></h3>
+                        <p class="text-xs text-gray-500 mt-1 font-mono">物理职责：长文本记忆力极佳，负责全局大纲构思、初稿极速起草、以及定稿前的爽感渲染。</p>
+                    </div>
+                    <button onclick="testConn('kimi')" id="test-kimi" class="text-sm font-bold text-indigo-600 border border-indigo-600 hover:bg-indigo-50 px-4 py-1.5 rounded transition shadow-sm">🔌 测试连接</button>
+                </div>
+                <div class="pl-2 space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 mb-1">私有 API Key</label>
+                        <input type="password" id="key-kimi" class="w-full p-2.5 border rounded-lg text-sm font-mono bg-gray-50 focus:ring-2 focus:ring-green-400 focus:outline-none" placeholder="sk-...">
+                    </div>
+                    <div>
+                        <div class="flex justify-between items-end mb-1">
+                            <label class="block text-xs font-bold text-gray-700">系统人设 (System Prompt)</label>
+                            <button onclick="resetRole('kimi')" class="text-[10px] text-gray-400 hover:text-indigo-600 underline">恢复默认神格</button>
+                        </div>
+                        <textarea id="role-kimi" class="w-full p-3 border rounded-lg text-sm h-24 resize-none bg-gray-50 focus:ring-2 focus:ring-green-400 focus:outline-none leading-relaxed"></textarea>
+                    </div>
+                    <button onclick="saveConf('kimi')" id="save-kimi" class="bg-gray-800 hover:bg-gray-900 text-white text-sm font-bold py-2.5 px-6 rounded-lg shadow-md transition">💾 独家保存 Kimi 配置</button>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-md border border-gray-200 p-6 relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-1.5 h-full bg-blue-500"></div>
+                <div class="flex justify-between items-start mb-4 pl-2">
+                    <div>
+                        <h3 class="text-xl font-bold text-gray-800 flex items-center gap-2">🔵 DeepSeek <span class="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded border border-blue-200">逻辑品控</span></h3>
+                        <p class="text-xs text-gray-500 mt-1 font-mono">物理职责：推理能力极强且成本极低，专门负责对初稿进行找茬、防降智、防战力崩坏审查。</p>
+                    </div>
+                    <button onclick="testConn('deepseek')" id="test-deepseek" class="text-sm font-bold text-indigo-600 border border-indigo-600 hover:bg-indigo-50 px-4 py-1.5 rounded transition shadow-sm">🔌 测试连接</button>
+                </div>
+                <div class="pl-2 space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 mb-1">私有 API Key</label>
+                        <input type="password" id="key-deepseek" class="w-full p-2.5 border rounded-lg text-sm font-mono bg-gray-50 focus:ring-2 focus:ring-blue-400 focus:outline-none" placeholder="sk-...">
+                    </div>
+                    <div>
+                        <div class="flex justify-between items-end mb-1">
+                            <label class="block text-xs font-bold text-gray-700">系统人设 (System Prompt)</label>
+                            <button onclick="resetRole('deepseek')" class="text-[10px] text-gray-400 hover:text-indigo-600 underline">恢复默认神格</button>
+                        </div>
+                        <textarea id="role-deepseek" class="w-full p-3 border rounded-lg text-sm h-24 resize-none bg-gray-50 focus:ring-2 focus:ring-blue-400 focus:outline-none leading-relaxed"></textarea>
+                    </div>
+                    <button onclick="saveConf('deepseek')" id="save-deepseek" class="bg-gray-800 hover:bg-gray-900 text-white text-sm font-bold py-2.5 px-6 rounded-lg shadow-md transition">💾 独家保存 DeepSeek 配置</button>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-md border border-gray-200 p-6 relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-1.5 h-full bg-purple-500"></div>
+                <div class="flex justify-between items-start mb-4 pl-2">
+                    <div>
+                        <h3 class="text-xl font-bold text-gray-800 flex items-center gap-2">🟣 MiniMax <span class="text-xs bg-purple-100 text-purple-800 px-2 py-1 rounded border border-purple-200">发行总监</span></h3>
+                        <p class="text-xs text-gray-500 mt-1 font-mono">物理职责：语感本土化能力出色，负责作为主笔宕机时的灾备节点，以及执行多语言网文出海的纯正文翻译。</p>
+                    </div>
+                    <button onclick="testConn('minimax')" id="test-minimax" class="text-sm font-bold text-indigo-600 border border-indigo-600 hover:bg-indigo-50 px-4 py-1.5 rounded transition shadow-sm">🔌 测试连接</button>
+                </div>
+                <div class="pl-2 space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 mb-1">私有 API Key</label>
+                        <input type="password" id="key-minimax" class="w-full p-2.5 border rounded-lg text-sm font-mono bg-gray-50 focus:ring-2 focus:ring-purple-400 focus:outline-none" placeholder="您的 MiniMax API Key">
+                    </div>
+                    <div>
+                        <div class="flex justify-between items-end mb-1">
+                            <label class="block text-xs font-bold text-gray-700">系统人设 (System Prompt)</label>
+                            <button onclick="resetRole('minimax')" class="text-[10px] text-gray-400 hover:text-indigo-600 underline">恢复默认神格</button>
+                        </div>
+                        <textarea id="role-minimax" class="w-full p-3 border rounded-lg text-sm h-24 resize-none bg-gray-50 focus:ring-2 focus:ring-purple-400 focus:outline-none leading-relaxed"></textarea>
+                    </div>
+                    <button onclick="saveConf('minimax')" id="save-minimax" class="bg-gray-800 hover:bg-gray-900 text-white text-sm font-bold py-2.5 px-6 rounded-lg shadow-md transition">💾 独家保存 MiniMax 配置</button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const token = localStorage.getItem('token'); const user = localStorage.getItem('user');
+        if(!token) window.location.href='/login';
+        document.getElementById('userDisplay').innerText = "工号: " + user;
+        const authHeaders = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token };
+        
+        function logout() { localStorage.clear(); window.location.href='/login'; }
+
+        const defaultRoles = {
+            kimi: "你是一个拥有白金大神水准的网络小说家。你的文风干脆利落，擅长拉扯读者情绪，制造期待感和爽点。请严格遵守用户的大纲和设定，禁止输出剧本化表达（如“场景一”、“镜头转到”），只输出高质量的纯正文。",
+            deepseek: "你是极度严苛、冷酷无情的网文逻辑品控官。你的任务是找出初稿中偏离大纲设定、战力崩坏、人物降智或前后矛盾的逻辑漏洞。如果没有任何问题，只需回复[PASS]；如果有问题，请直接指出致命错误并给出具体修改建议。",
+            minimax: "你是精通网文出海的母语级本地化翻译专家。你的任务是将中文网文翻译为极具网感、极其地道的英文（或要求语言）。请保持原文的装逼感、情绪张力和悬念，直接输出翻译后的纯正文，绝对不要附带任何多余的翻译解释或原文对照。"
+        };
+
+        window.onload = async () => {
+            try {
+                const res = await fetch('/api/config/load', { headers: authHeaders }); 
+                const data = await res.json();
+                if(res.ok) {
+                    for(const [p, c] of Object.entries(data.config)) {
+                        document.getElementById(`key-${p}`).value = c.api_key; 
+                        document.getElementById(`role-${p}`).value = c.role ? c.role : defaultRoles[p];
+                    }
+                }
+            } catch (e) { alert("网络异常，读取配置失败。"); }
+        };
+
+        function resetRole(provider) { document.getElementById(`role-${provider}`).value = defaultRoles[provider]; }
+
+        async function saveConf(p) {
+            const btn = document.getElementById(`save-${p}`); const originalText = btn.innerText;
+            btn.disabled = true; btn.innerText = "⏳ 加密写入沙箱中...";
+            try {
+                await fetch('/api/config/save', { method:'POST', headers: authHeaders, body: JSON.stringify({provider: p, api_key: document.getElementById(`key-${p}`).value, role: document.getElementById(`role-${p}`).value}) });
+                btn.innerText = "✅ 保存成功"; setTimeout(() => { btn.innerText = originalText; btn.disabled = false; }, 1500);
+            } catch(e) { alert("保存失败，请检查网络"); btn.disabled = false; btn.innerText = originalText; }
+        }
+
+        async function testConn(p) {
+            const k = document.getElementById(`key-${p}`).value; 
+            if(k.includes('***') || k.trim() === '') return alert("请先填入真实密钥，点击【保存】后再进行测试！");
+            const btn = document.getElementById(`test-${p}`); btn.disabled = true; btn.innerText = "⏳ 连线测活中...";
+            try {
+                const res = await fetch('/api/config/test', { method:'POST', headers: authHeaders, body: JSON.stringify({provider: p, api_key: k, role: ""}) });
+                const d = await res.json(); alert(d.msg);
+            } catch(e) { alert("网络阻断"); }
+            btn.innerText = "🔌 测试连接"; btn.disabled = false;
+        }
+    </script>
+</body>
+</html>

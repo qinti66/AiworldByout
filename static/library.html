@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>书库 - 创造小说家</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 font-sans h-screen flex flex-col">
+    <header class="bg-gray-900 text-white p-4 flex justify-between items-center shadow-lg">
+        <div class="flex items-center gap-4">
+            <h1 class="text-xl font-bold text-indigo-400">⚡️ 多账户 AI 小说工厂</h1>
+            <span class="text-xs bg-gray-800 px-2 rounded" id="userDisplay">工号: --</span>
+            <button onclick="logout()" class="text-xs text-red-400 underline hover:text-red-300">安全登出</button>
+        </div>
+        <nav class="flex gap-4 text-sm font-bold">
+            <a href="/" class="text-gray-400 hover:text-white transition">生产车间</a>
+            <a href="/library" class="text-indigo-400 border-b-2 border-indigo-400 transition">书库</a>
+            <a href="/settings" class="text-gray-400 hover:text-white transition">算力配置</a>
+        </nav>
+    </header>
+    <main class="flex-1 p-8 overflow-y-auto max-w-6xl mx-auto w-full">
+        <h2 class="text-2xl font-bold mb-6 text-gray-800">专属加密书库 (支持一键导出)</h2>
+        <div id="grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+    </main>
+    <script>
+        const token = localStorage.getItem('token'); 
+        const user = localStorage.getItem('user');
+        if(!token) window.location.href='/login';
+        document.getElementById('userDisplay').innerText = "工号: " + user;
+        const authHeaders = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token };
+        
+        function logout() { localStorage.clear(); window.location.href='/login'; }
+
+        // 🌟 核心新增：基于 JWT 的防盗链二进制下载逻辑
+        async function downloadFile(filename) {
+            try {
+                const btn = document.getElementById(`btn-down-${filename.replace(/\./g, '')}`);
+                const originalText = btn.innerText;
+                btn.innerText = "⏳ 打包中..."; btn.disabled = true;
+
+                const res = await fetch(`/api/library/download/${filename}`, { headers: { 'Authorization': 'Bearer ' + token } });
+                if (!res.ok) throw new Error("下载被拒绝");
+                
+                const blob = await res.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.style.display = 'none';
+                a.href = url;
+                a.download = filename; // 强制指定下载文件名
+                document.body.appendChild(a);
+                a.click();
+                
+                // 清理内存对象
+                window.URL.revokeObjectURL(url);
+                document.body.removeChild(a);
+                
+                btn.innerText = "✅ 已导出";
+                setTimeout(() => { btn.innerText = originalText; btn.disabled = false; }, 2000);
+            } catch(e) { 
+                alert("下载失败：网络异常或文件不存在。"); 
+            }
+        }
+
+        window.onload = async () => {
+            const grid = document.getElementById('grid');
+            try {
+                const res = await fetch('/api/library/list', { headers: authHeaders }); 
+                const data = await res.json();
+                
+                if(res.ok && data.files.length > 0) {
+                    grid.innerHTML = data.files.map(f => {
+                        const safeId = f.filename.replace(/\./g, '');
+                        return `
+                        <div class="bg-white rounded-xl shadow border border-gray-200 p-5 hover:shadow-lg transition flex flex-col">
+                            <h3 class="font-bold text-gray-800 truncate mb-1 text-lg" title="${f.theme}">${f.theme}</h3>
+                            <div class="text-xs text-gray-400 flex justify-between mb-4 pb-2 border-b border-gray-100">
+                                <span class="bg-gray-100 px-2 py-0.5 rounded">${f.size_kb} KB</span>
+                                <span>${new Date(f.timestamp*1000).toLocaleString()}</span>
+                            </div>
+                            
+                            <div class="flex gap-3 mt-auto">
+                                <button onclick="window.open('/viewer?file=${f.filename}', '_blank')" class="flex-1 bg-indigo-50 text-indigo-700 font-bold py-2 rounded-lg border border-indigo-200 hover:bg-indigo-100 transition shadow-sm text-sm">📖 阅读</button>
+                                <button id="btn-down-${safeId}" onclick="downloadFile('${f.filename}')" class="flex-1 bg-emerald-50 text-emerald-700 font-bold py-2 rounded-lg border border-emerald-200 hover:bg-emerald-100 transition shadow-sm text-sm">⬇️ 下载 TXT</button>
+                            </div>
+                        </div>
+                    `}).join('');
+                } else {
+                    grid.innerHTML = '<div class="col-span-full text-center py-20 text-gray-400 bg-white rounded-xl border border-dashed"><p class="text-lg">书库空空如也。</p><p class="text-sm mt-2">去生产车间下达第一条物理指令吧！</p></div>';
+                }
+            } catch(e) { grid.innerHTML = '<p class="col-span-full text-red-400 text-center py-10">网络异常，加载失败</p>'; }
+        };
+    </script>
+</body>
+</html>

@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>矩阵创作 - SaaS 控制台</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .terminal-scroll::-webkit-scrollbar { width: 6px; }
+        .terminal-scroll::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 3px; }
+    </style>
+</head>
+<body class="bg-gray-100 h-screen flex flex-col overflow-hidden">
+    <header class="bg-gray-900 text-white p-4 flex justify-between items-center shadow-lg relative z-20">
+        <div class="flex items-center gap-4">
+            <h1 class="text-xl font-bold text-indigo-400">⚡️ 多账户 AI 小说工厂</h1>
+            <span class="text-xs bg-gray-800 px-2 py-1 rounded" id="userDisplay">工号: --</span>
+            <button onclick="logout()" class="text-xs text-red-400 underline hover:text-red-300">安全登出</button>
+        </div>
+        <nav class="flex gap-4 text-sm font-bold">
+            <a href="/" class="text-indigo-400 border-b-2 border-indigo-400">生产车间</a>
+            <a href="/library" class="text-gray-400 hover:text-white">书库</a>
+            <a href="/settings" class="text-gray-400 hover:text-white">算力配置</a>
+        </nav>
+    </header>
+
+    <main class="flex-1 flex p-6 gap-6 overflow-hidden max-w-[2000px] mx-auto w-full">
+        <section class="w-1/2 flex flex-col bg-white rounded-xl shadow border overflow-hidden">
+            <div class="flex bg-gray-50 border-b">
+                <button id="tAuto" onclick="switchTab('auto')" class="flex-1 py-3 font-bold bg-indigo-600 text-white">🤖 全自动托管</button>
+                <button id="tStep" onclick="switchTab('step')" class="flex-1 py-3 font-bold text-gray-500 hover:bg-gray-100">✍️ 专家精修</button>
+            </div>
+
+            <div class="flex flex-col border-b bg-white">
+                <div class="flex gap-4 p-4 pb-2">
+                    <div class="flex-1">
+                        <label class="block text-xs font-bold text-gray-700 mb-1">分发语言 (多级出海战略)</label>
+                        <select id="targetLang" class="w-full p-2 border rounded text-sm bg-gray-50 input-trigger focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                            <optgroup label="内销主阵地">
+                                <option value="中文 (不翻译)">🇨🇳 中文 (原稿直发)</option>
+                            </optgroup>
+                            <optgroup label="T1 高净值出海市场">
+                                <option value="English">🇺🇸 English (英语 / 欧美全球)</option>
+                                <option value="日本語">🇯🇵 日本語 (日语 / 二次元轻小说)</option>
+                                <option value="한국어">🇰🇷 한국어 (韩语 / 韩国本土网文)</option>
+                            </optgroup>
+                            <optgroup label="T2 高潜力下沉市场">
+                                <option value="Español">🇪🇸 Español (西班牙语 / 拉美海量用户)</option>
+                                <option value="ภาษาไทย">🇹🇭 ภาษาไทย (泰语 / 东南亚言情重镇)</option>
+                                <option value="Tiếng Việt">🇻🇳 Tiếng Việt (越南语 / 东南亚网文腹地)</option>
+                                <option value="Bahasa Indonesia">🇮🇩 Bahasa Indonesia (印尼语 / 东南亚人口红利)</option>
+                            </optgroup>
+                            <optgroup label="其他主流语种">
+                                <option value="Français">🇫🇷 Français (法语 / 欧洲与非洲)</option>
+                                <option value="Deutsch">🇩🇪 Deutsch (德语 / 欧洲)</option>
+                                <option value="Русский">🇷🇺 Русский (俄语 / 独联体国家)</option>
+                                <option value="Português">🇧🇷 Português (葡萄牙语 / 巴西)</option>
+                                <option value="العربية">🇸🇦 العربية (阿拉伯语 / 中东土豪区)</option>
+                            </optgroup>
+                        </select>
+                    </div>
+                    <div class="w-24">
+                        <label class="block text-xs font-bold text-gray-700 mb-1">单章字数</label>
+                        <input type="number" id="wordCount" value="2000" class="w-full p-2 border rounded text-sm bg-gray-50 input-trigger">
+                    </div>
+                    <div class="w-24">
+                        <label class="block text-xs font-bold text-gray-700 mb-1">总章数</label>
+                        <input type="number" id="chapterCount" value="3" class="w-full p-2 border rounded text-sm bg-gray-50 input-trigger">
+                    </div>
+                </div>
+                
+                <div class="flex gap-4 p-4 pt-2">
+                    <div class="flex-1">
+                        <label class="block text-xs font-bold text-gray-700 mb-1">核心创意主题 (卖点)</label>
+                        <textarea id="themeInput" class="w-full h-16 p-2 text-sm border rounded bg-gray-50 input-trigger focus:ring-2 focus:ring-indigo-500 focus:outline-none resize-none" placeholder="例如：一个落魄矿工在火星挖到了比特币创世区块..."></textarea>
+                    </div>
+                    <div class="flex-1">
+                        <label class="block text-xs font-bold text-indigo-700 mb-1">📖 故事主线 (锁定基调防跑偏)</label>
+                        <textarea id="mainlineInput" class="w-full h-16 p-2 text-sm border rounded bg-indigo-50 input-trigger focus:ring-2 focus:ring-indigo-500 focus:outline-none resize-none" placeholder="例如：主角在火星建立商业帝国，暗中对抗地球联盟。基调：冷酷、理性、杀伐果断。"></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <div id="panelAuto" class="flex-1 flex flex-col p-10 items-center justify-center">
+                <button onclick="startAuto()" id="btnAutoStart" class="w-full py-4 bg-indigo-600 text-white font-bold rounded-lg shadow-xl hover:bg-indigo-700 transition duration-300">🚀 启动三引擎流水线</button>
+            </div>
+
+            <div id="panelStep" class="hidden flex-1 flex flex-col p-4 gap-4 overflow-y-auto">
+                <select id="wsSelector" onchange="loadWS(this.value)" class="p-2 border rounded text-sm bg-gray-50"><option value="">➕ 新建空白项目</option></select>
+                <input type="hidden" id="workspaceId" value="">
+                <input type="hidden" id="stepFilename" value="">
+                
+                <div class="bg-gray-50 p-3 border rounded">
+                    <div class="flex justify-between mb-1"><span class="text-xs font-bold">战略大纲</span><button onclick="genOutline()" id="btnOutline" class="text-[10px] bg-black text-white px-2 rounded hover:bg-gray-800 transition">生成大纲</button></div>
+                    <textarea id="stOutline" class="w-full h-20 text-xs border rounded resize-none input-trigger focus:ring-2 focus:ring-indigo-500 focus:outline-none"></textarea>
+                </div>
+                
+                <div class="flex-1 flex flex-col border rounded p-4 relative bg-white">
+                    <div class="flex justify-between mb-2 border-b pb-2">
+                        <span class="font-bold text-sm">第 <input type="number" id="curChap" value="1" class="w-10 border text-center bg-indigo-50 text-indigo-700 input-trigger"> 章</span>
+                        <button onclick="openZen()" class="text-xs font-bold text-indigo-600 border border-indigo-200 px-2 rounded hover:bg-indigo-50 shadow-sm transition">⛶ 沉浸式修稿</button>
+                    </div>
+                    <textarea id="stLastTail" class="hidden input-trigger"></textarea>
+                    <textarea id="stContent" class="flex-1 w-full text-sm leading-relaxed focus:outline-none resize-none input-trigger" placeholder="原稿输出区..."></textarea>
+                    
+                    <div class="flex gap-2 mt-2 pt-2 border-t">
+                        <input type="text" id="stFeedback" class="flex-1 text-sm border p-2 rounded bg-orange-50 focus:ring-1 focus:ring-orange-300 input-trigger focus:outline-none" placeholder="重写意见...">
+                        <button onclick="refineChap()" id="btnRefine" class="bg-orange-500 text-white px-4 py-2 rounded text-xs font-bold hover:bg-orange-600 transition">🔨 打回重写</button>
+                    </div>
+
+                    <div class="flex gap-2 mt-3">
+                        <button onclick="genChap()" id="btnGenChap" class="flex-1 bg-indigo-600 text-white py-2 rounded font-bold shadow-md hover:bg-indigo-700 transition">🤖 矩阵生成</button>
+                        <button onclick="confirmChap()" id="btnConfirm" class="flex-1 bg-emerald-600 text-white py-2 rounded font-bold shadow-md hover:bg-emerald-700 transition">✅ 落盘定稿</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="w-1/2 bg-gray-900 rounded-xl p-4 flex flex-col shadow-2xl relative">
+            <div class="flex justify-between items-center border-b border-gray-700 pb-2 mb-2">
+                <span class="text-xs font-mono text-gray-500">SYSTEM_LOG_OUTPUT</span>
+                <div class="flex items-center gap-3">
+                    <span id="saveStatus" class="text-xs text-gray-500">☁️ 已就绪</span>
+                    <button onclick="toggleLogPanel()" class="text-[10px] bg-gray-700 text-white px-2 py-0.5 rounded border border-gray-600 hover:bg-gray-600" id="toggleIcon">👁️隐藏大屏</button>
+                </div>
+            </div>
+            <div id="logBox" class="flex-1 font-mono text-xs text-green-400 overflow-y-auto terminal-scroll">
+                <div class="text-gray-600">> 系统挂载完毕，等待指令...</div>
+            </div>
+        </section>
+    </main>
+
+    <div id="zenModal" class="fixed inset-0 bg-gray-900/80 backdrop-blur-sm hidden z-50 p-8 flex-col justify-center items-center">
+        <div class="bg-white w-full max-w-5xl h-full flex flex-col rounded-xl shadow-2xl overflow-hidden border border-gray-300">
+            <div class="bg-gray-100 p-4 border-b flex justify-between items-center">
+                <div><span class="font-bold text-gray-800 text-lg">⛶ 沉浸式修稿</span><span class="text-xs text-gray-500 ml-2">退出后将自动覆盖小框内容</span></div>
+                <button onclick="closeZen()" class="bg-indigo-600 text-white px-8 py-2 rounded-lg font-bold hover:bg-indigo-700 shadow-md transition">💾 保存并退出放大</button>
+            </div>
+            <textarea id="zenEditor" class="flex-1 p-10 text-lg leading-loose focus:outline-none bg-gray-50/50 resize-none" style="font-family: 'Georgia', serif;"></textarea>
+        </div>
+    </div>
+
+    <script>
+        const token = localStorage.getItem('token');
+        const user = localStorage.getItem('user');
+        if(!token) window.location.href='/login';
+        document.getElementById('userDisplay').innerText = "工号: " + user;
+
+        const authHeaders = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token };
+        let saveTimeout = null;
+        let isAutoMode = true;
+        let isLogVisible = true;
+
+        function logout() { localStorage.clear(); window.location.href='/login'; }
+        
+        function toggleLogPanel() {
+            const logPanel = document.querySelector('section.bg-gray-900');
+            const workArea = document.querySelector('section.bg-white.rounded-xl.shadow.border');
+            isLogVisible = !isLogVisible;
+            if (isLogVisible) {
+                logPanel.classList.remove('hidden'); 
+                workArea.classList.replace('w-full', 'w-1/2'); 
+                document.getElementById('toggleIcon').innerText = "👁️隐藏大屏";
+            } else {
+                logPanel.classList.add('hidden'); 
+                workArea.classList.replace('w-1/2', 'w-full'); 
+                document.getElementById('toggleIcon').innerText = "👁️‍🗨️打开大屏";
+            }
+        }
+
+        function switchTab(mode) {
+            isAutoMode = mode === 'auto';
+            document.getElementById('panelAuto').classList.toggle('hidden', !isAutoMode);
+            document.getElementById('panelStep').classList.toggle('hidden', isAutoMode);
+            document.getElementById('tAuto').className = isAutoMode ? 'flex-1 py-3 font-bold bg-indigo-600 text-white' : 'flex-1 py-3 font-bold text-gray-500 hover:bg-gray-100';
+            document.getElementById('tStep').className = !isAutoMode ? 'flex-1 py-3 font-bold bg-indigo-600 text-white' : 'flex-1 py-3 font-bold text-gray-500 hover:bg-gray-100';
+            if(!isAutoMode) fetchWS();
+        }
+
+        function openZen() { document.getElementById('zenEditor').value = document.getElementById('stContent').value; document.getElementById('zenModal').classList.remove('hidden'); document.getElementById('zenModal').classList.add('flex'); }
+        function closeZen() { document.getElementById('stContent').value = document.getElementById('zenEditor').value; document.getElementById('zenModal').classList.add('hidden'); document.getElementById('zenModal').classList.remove('flex'); triggerAutoSave(); }
+
+        function printLog(msg, type='info') {
+            const box = document.getElementById('logBox');
+            const el = document.createElement('div');
+            el.className = type==='success'?'text-emerald-400':(type==='error'?'text-red-400':(type==='warn'?'text-yellow-400':'text-green-400'));
+            el.innerText = `> ${msg}`; box.appendChild(el); box.scrollTop = box.scrollHeight;
+        }
+
+        function clearLog() {
+            document.getElementById('logBox').innerHTML = '<div class="text-gray-600">> 系统已重置，等待接驳多 Agent 算力矩阵...</div>';
+        }
+
+        function triggerAutoSave() {
+            if (isAutoMode) return;
+            if (!document.getElementById('workspaceId').value) { document.getElementById('workspaceId').value = "ws_" + Date.now(); fetchWS(); }
+            const status = document.getElementById('saveStatus');
+            status.innerText = "⏳ 保存中..."; status.className = "text-xs text-yellow-400";
+            
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(async () => {
+                const reqData = {
+                    workspace_id: document.getElementById('workspaceId').value,
+                    theme: document.getElementById('themeInput').value,
+                    mainline: document.getElementById('mainlineInput').value,
+                    target_lang: document.getElementById('targetLang').value,
+                    word_count: parseInt(document.getElementById('wordCount').value) || 2000,
+                    chapter_count: parseInt(document.getElementById('chapterCount').value) || 3,
+                    outline: document.getElementById('stOutline').value,
+                    current_step_chapter: parseInt(document.getElementById('curChap').value) || 1,
+                    last_tail: document.getElementById('stLastTail').value,
+                    step_chapter_content: document.getElementById('stContent').value,
+                    step_feedback: document.getElementById('stFeedback').value,
+                    filename: document.getElementById('stepFilename').value
+                };
+                try {
+                    await fetch('/api/workspace/autosave', { method: 'POST', headers: authHeaders, body: JSON.stringify(reqData)});
+                    status.innerText = "☁️ 已落盘"; status.className = "text-xs text-green-400";
+                } catch(e) { status.innerText = "⚠️ 保存失败"; status.className = "text-xs text-red-400"; }
+            }, 1000); 
+        }
+
+        document.querySelectorAll('.input-trigger').forEach(el => { el.addEventListener('input', triggerAutoSave); el.addEventListener('change', triggerAutoSave); });
+
+        async function fetchWS() {
+            try {
+                const res = await fetch('/api/workspace/list', { headers: authHeaders });
+                const data = await res.json();
+                const sel = document.getElementById('wsSelector');
+                const cur = document.getElementById('workspaceId').value;
+                sel.innerHTML = '<option value="">➕ 新建空白项目</option>';
+                data.workspaces.forEach(w => {
+                    const opt = document.createElement('option'); opt.value = w.id; opt.innerText = `[草稿] ${w.theme||"未命名"}`;
+                    if(w.id === cur) opt.selected = true; sel.appendChild(opt);
+                });
+            } catch(e) {}
+        }
+
+        async function loadWS(ws_id) {
+            if(!ws_id) {
+                document.getElementById('workspaceId').value = ""; document.getElementById('stepFilename').value = "";
+                document.getElementById('themeInput').value = ""; document.getElementById('mainlineInput').value = ""; 
+                document.getElementById('stOutline').value = ""; document.getElementById('curChap').value = 1; 
+                document.getElementById('stContent').value = ""; document.getElementById('stFeedback').value = ""; 
+                document.getElementById('stLastTail').value = "";
+                return;
+            }
+            try {
+                const res = await fetch(`/api/workspace/load/${ws_id}`, { headers: authHeaders });
+                const d = (await res.json()).data;
+                document.getElementById('workspaceId').value = d.workspace_id; document.getElementById('themeInput').value = d.theme;
+                document.getElementById('mainlineInput').value = d.mainline || ""; document.getElementById('targetLang').value = d.target_lang; 
+                document.getElementById('wordCount').value = d.word_count; document.getElementById('chapterCount').value = d.chapter_count; 
+                document.getElementById('stOutline').value = d.outline; document.getElementById('curChap').value = d.current_step_chapter; 
+                document.getElementById('stLastTail').value = d.last_tail; document.getElementById('stContent').value = d.step_chapter_content; 
+                document.getElementById('stFeedback').value = d.step_feedback; document.getElementById('stepFilename').value = d.filename; 
+                printLog(`加载存档: ${d.theme.substring(0,10)}...`, "success");
+            } catch(e) { printLog("存档加载失败", "error"); }
+        }
+
+        let pollTask = null;
+        async function startAuto() {
+            const theme = document.getElementById('themeInput').value;
+            const mainline = document.getElementById('mainlineInput').value;
+            const tLang = document.getElementById('targetLang').value;
+            
+            if(!theme.trim()) return alert("请在上方填写核心创意主题！");
+            
+            const btn = document.getElementById('btnAutoStart');
+            btn.disabled = true;
+            btn.innerHTML = "⏳ 流水线狂奔中... (请勿刷新页面)";
+            
+            if(!isLogVisible) toggleLogPanel();
+            clearLog();
+
+            if (tLang !== "中文 (不翻译)") {
+                printLog(`[出海提示] 您选择了分发语言【${tLang}】。系统将在底层生成中文原稿后，由发行总监自动在后台进行母语级直译。外语翻译过程耗时较长，您可以将本页面挂机，或稍后直接前往【书库】查阅最终译稿！`, "warn");
+            } else {
+                printLog(`[启动提示] 正在执行全自动生产线，目标：中文原稿直发...`, "info");
+            }
+
+            try {
+                const res = await fetch('/api/start_job', { method: 'POST', headers: authHeaders, body: JSON.stringify({theme: theme, mainline: mainline, chapter_count: parseInt(document.getElementById('chapterCount').value), word_count: parseInt(document.getElementById('wordCount').value), target_lang: tLang})});
+                const data = await res.json();
+                
+                if (res.ok) {
+                    let lastLen = 0;
+                    pollTask = setInterval(async () => {
+                        const r = await fetch(`/api/task_status/${data.task_id}`, {headers: authHeaders}); const d = await r.json();
+                        for(let i=lastLen; i<d.logs.length; i++) printLog(d.logs[i], d.logs[i].includes('❌')?'error':d.logs[i].includes('✅')?'success':'info');
+                        lastLen = d.logs.length;
+                        
+                        if(d.status === "completed" || d.status === "failed") { 
+                            clearInterval(pollTask); 
+                            btn.disabled = false;
+                            btn.innerHTML = "🚀 重新启动生产线";
+                        }
+                    }, 2000);
+                } else {
+                    alert("网关异常或身份认证失效。");
+                    btn.disabled = false;
+                    btn.innerHTML = "🚀 启动三引擎流水线";
+                }
+            } catch (e) { 
+                alert("物理网络错误，无法连接服务器。"); 
+                btn.disabled = false;
+                btn.innerHTML = "🚀 启动三引擎流水线";
+            }
+        }
+
+        // 🌟 已修复：大纲生成完毕后强制重置下方生产线状态 🌟
+        async function genOutline() {
+            const theme = document.getElementById('themeInput').value;
+            const mainline = document.getElementById('mainlineInput').value;
+            if(!theme.trim()) return alert("请填写创意！");
+            const btn = document.getElementById('btnOutline'); btn.disabled = true; btn.innerText = "⏳ 算力调度中";
+            
+            if(!isLogVisible) toggleLogPanel();
+            clearLog();
+            printLog("调度 Kimi 撰写全局大纲...", "warn");
+            
+            try {
+                const res = await fetch('/api/step/outline', { method: 'POST', headers: authHeaders, body: JSON.stringify({theme: theme, mainline: mainline, chapter_count: parseInt(document.getElementById('chapterCount').value)})});
+                const data = await res.json();
+                if(res.ok) { 
+                    document.getElementById('stOutline').value = data.outline; 
+                    document.getElementById('stepFilename').value = data.filename; 
+                    
+                    // 状态重置引爆点
+                    document.getElementById('curChap').value = 1; 
+                    document.getElementById('stContent').value = ""; 
+                    document.getElementById('stFeedback').value = ""; 
+                    document.getElementById('stLastTail').value = ""; 
+                    document.getElementById('btnGenChap').disabled = false; 
+                    
+                    printLog("新大纲已落盘！生产线状态已重置，随时可启动第 1 章生成。", "success"); 
+                    triggerAutoSave(); 
+                }
+            } catch(e) { printLog("大纲生成异常", "error"); }
+            btn.disabled = false; btn.innerText = "生成大纲";
+        }
+
+        async function genChap() {
+            const outline = document.getElementById('stOutline').value;
+            const mainline = document.getElementById('mainlineInput').value;
+            if(!outline.trim()) return alert("请先生成大纲！");
+            const btn = document.getElementById('btnGenChap'); btn.disabled = true; btn.innerText = "⏳ 引擎运转中...";
+            const chap = document.getElementById('curChap').value;
+            
+            if(!isLogVisible) toggleLogPanel();
+            clearLog();
+            printLog(`[精修模式] 矩阵榨取第 ${chap} 章...`, "warn");
+            
+            try {
+                const res = await fetch('/api/step/chapter', { 
+                    method: 'POST', headers: authHeaders, body: JSON.stringify({
+                        global_outline: outline, 
+                        mainline: mainline, 
+                        chapter_index: parseInt(chap), 
+                        word_count: parseInt(document.getElementById('wordCount').value), 
+                        target_lang: "中文 (不翻译)", // 强行拉取中文原稿
+                        last_tail: document.getElementById('stLastTail').value
+                    })
+                });
+                const data = await res.json();
+                if(res.ok) { document.getElementById('stContent').value = data.chapter_text; document.getElementById('stLastTail').value = data.last_tail; printLog(`第 ${chap} 章中文原稿生成完毕！请主编审阅修改。`, "success"); triggerAutoSave(); }
+            } catch(e) { printLog("生成异常", "error"); }
+            btn.disabled = false; btn.innerText = "🤖 矩阵生成";
+        }
+
+        async function refineChap() {
+            const draft = document.getElementById('stContent').value; const fb = document.getElementById('stFeedback').value;
+            if(!draft || !fb) return alert("草稿和修改意见均不能为空！");
+            const btn = document.getElementById('btnRefine'); btn.disabled = true; btn.innerText = "⏳ 重塑中...";
+            
+            if(!isLogVisible) toggleLogPanel();
+            printLog("按主编意见重塑稿件...", "warn");
+            
+            try {
+                const res = await fetch('/api/step/refine', { method: 'POST', headers: authHeaders, body: JSON.stringify({draft_text: draft, user_feedback: fb, word_count: parseInt(document.getElementById('wordCount').value)})});
+                const data = await res.json();
+                if(res.ok) { document.getElementById('stContent').value = data.chapter_text; document.getElementById('stLastTail').value = data.last_tail; printLog("重塑完成！", "success"); triggerAutoSave(); }
+            } catch(e) { printLog("重写异常", "error"); }
+            btn.disabled = false; btn.innerText = "🔨 打回重写";
+        }
+
+        async function confirmChap() {
+            const file = document.getElementById('stepFilename').value; const content = document.getElementById('stContent').value;
+            const chapInput = document.getElementById('curChap'); const maxChap = parseInt(document.getElementById('chapterCount').value);
+            const tLang = document.getElementById('targetLang').value; 
+            
+            if(!file || !content) return alert("当前无有效稿件可保存！");
+            const btn = document.getElementById('btnConfirm'); btn.disabled = true; 
+            
+            if (tLang === "中文 (不翻译)") {
+                btn.innerText = "💾 强制落盘中...";
+            } else {
+                btn.innerText = "🌐 翻译并落盘中...";
+                printLog(`[发行总监] 正在将本章定稿进行母语级本地化翻译 (${tLang})，这可能需要几十秒，请稍候...`, "warn");
+            }
+            
+            try {
+                const res = await fetch('/api/step/save', { 
+                    method: 'POST', headers: authHeaders, body: JSON.stringify({
+                        theme: document.getElementById('themeInput').value, 
+                        chapter_index: parseInt(chapInput.value), 
+                        chapter_text: content, 
+                        filename: file,
+                        target_lang: tLang // 将出海语种丢给后端拦截翻译
+                    })
+                });
+                if(res.ok) {
+                    printLog(`第 ${chapInput.value} 章已彻底锁定并物理落盘！`, "success");
+                    if(parseInt(chapInput.value) >= maxChap) {
+                        document.getElementById('stContent').value = "🎉 生产线已锁定！本项目全本已生成完毕。"; document.getElementById('btnGenChap').disabled = true;
+                    } else {
+                        chapInput.value = parseInt(chapInput.value) + 1; document.getElementById('stContent').value = ""; document.getElementById('stFeedback').value = "";
+                    }
+                    triggerAutoSave();
+                }
+            } catch(e) { printLog("保存异常", "error"); }
+            btn.disabled = false; btn.innerText = "✅ 落盘定稿";
+        }
+    </script>
+</body>
+</html>
